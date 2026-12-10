@@ -5,7 +5,7 @@ import { getVolcanoAnalytics, getVolcanoes } from "./services/api.js";
 export default function App() {
   const [activeTab, setActiveTab] = useState("citizen");
   const [volcanoList, setVolcanoList] = useState(null);
-  const [selectedId, setSelectedId] = useState("merapi");
+  const [selectedId, setSelectedId] = useState("MER");
   const [analytics, setAnalytics] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);

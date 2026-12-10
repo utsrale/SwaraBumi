@@ -1,6 +1,11 @@
-"""Smoke tests for Pola Gunung statistical helpers and compliance fields."""
+"""Smoke tests for Pola Gunung statistical helpers, MAGMA v2 parsers, and compliance fields."""
 
 from app.config import settings
+from app.magma_client import (
+    parse_earthquake_coords,
+    parse_var_quake_count,
+    parse_wind_direction,
+)
 from app.stats_spatial import analyze_vona_distribution, build_citizen_summary
 from app.stats_timeseries import compute_control_chart, compute_zscore_percentile
 
@@ -35,3 +40,26 @@ def test_vona_distribution_handles_records() -> None:
     )
     assert result["sample_size"] == 3
     assert result["mean_ash_height_m"] is not None
+
+
+def test_parse_var_quake_count() -> None:
+    lines = [
+        "4 kali gempa Hembusan dengan amplitudo 7.0-19.0 mm.",
+        "1 kali gempa Tremor Menerus dengan amplitudo 1.0-18.0 mm.",
+    ]
+    assert parse_var_quake_count(lines) == 5
+    assert parse_var_quake_count([]) == 0
+
+
+def test_parse_wind_direction() -> None:
+    assert parse_wind_direction("Ash cloud moving from north to northwest.") == "NW"
+    assert parse_wind_direction("Sebaran abu ke arah tenggara.") == "SE"
+    assert parse_wind_direction("No wind direction reported.") is None
+
+
+def test_parse_earthquake_coords() -> None:
+    coords = parse_earthquake_coords(
+        "Episenter gempa bumi terletak pada koordinat 4,4 LS – 132,49 BT."
+    )
+    assert coords == (-4.4, 132.49)
+    assert parse_earthquake_coords("Lokasi tidak tercantum.") is None

@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
@@ -26,7 +26,7 @@ from .stats_timeseries import (
     compute_zscore_percentile,
 )
 
-VOLCANO_ID_PATTERN = re.compile(r"^[a-z0-9_-]{2,40}$")
+VOLCANO_ID_PATTERN = re.compile(r"^[A-Z0-9_-]{2,12}$")
 
 app = FastAPI(
     title="Pola Gunung API",
@@ -66,7 +66,7 @@ async def list_volcanoes() -> dict[str, Any]:
 @app.get("/api/volcanoes/{volcano_id}/analytics")
 async def get_volcano_analytics(volcano_id: str) -> dict[str, Any]:
     """Return official status + descriptive statistics for a single volcano."""
-    normalized_id = volcano_id.strip().lower()
+    normalized_id = volcano_id.strip().upper()
     if not VOLCANO_ID_PATTERN.match(normalized_id):
         raise HTTPException(status_code=400, detail="Format volcano_id tidak valid.")
 
@@ -123,3 +123,12 @@ async def get_hazards_density() -> dict[str, Any]:
         "stats_disclaimer": settings.stats_disclaimer,
         "density": kde,
     }
+
+
+@app.get("/api/geohazard/my-location")
+async def get_geohazard_my_location(
+    lat: float = Query(..., ge=-15.0, le=10.0, description="Latitude Indonesia"),
+    lng: float = Query(..., ge=90.0, le=145.0, description="Longitude Indonesia"),
+) -> dict[str, Any]:
+    """Proxy public MAGMA Geospatial API for location-based hazard awareness."""
+    return await magma_client.get_location_awareness(lat=lat, lng=lng)
