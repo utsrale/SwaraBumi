@@ -5,6 +5,7 @@ Owner: Orang 1 (Backend & API Proxy).
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
@@ -27,6 +28,79 @@ LEVEL_LABELS: dict[int, str] = {
     3: "Level III (Siaga)",
     4: "Level IV (Awas)",
 }
+
+WMS_STATIC_LAYERS: list[dict[str, str]] = [
+    {
+        "layer": "pmbgi:KRB_GA_2023_KSP",
+        "title": "KRB Gunungapi",
+        "category": "Gunung Api",
+        "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
+    },
+    {
+        "layer": "pmbgi:ga_rek",
+        "title": "Peta Zona Rekomendasi Gunungapi",
+        "category": "Gunung Api",
+        "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
+    },
+    {
+        "layer": "pmbgi:zkgt_indonesia",
+        "title": "Zona Kerentanan Gerakan Tanah Indonesia (ZKGT)",
+        "category": "Gerakan Tanah",
+        "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
+    },
+    {
+        "layer": "pmbgi:krb_gempa_bumi_indonesia",
+        "title": "KRB Gempa Bumi Indonesia",
+        "category": "Gempa Bumi",
+        "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
+    },
+    {
+        "layer": "pmbgi:krb_tsunami_indonesia",
+        "title": "KRB Tsunami Indonesia",
+        "category": "Tsunami",
+        "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
+    },
+    {
+        "layer": "pmbgi:peta_potensi_tsunami_indonesia",
+        "title": "Peta Potensi Tsunami Indonesia",
+        "category": "Tsunami",
+        "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
+    },
+]
+_WMS_STATIC_IDS: set[str] = {item["layer"] for item in WMS_STATIC_LAYERS}
+_WMS_PRAKIRAAN_RE = re.compile(r"^pmbgi:prakiraan_(20\d{2})_([1-9]|1[0-2])$")
+_MAX_WMS_TILE_CACHE = 256
+
+
+def build_prakiraan_layer(year: int, month: int) -> str:
+    """Build official monthly forecast layer name without leading zero on month."""
+    if not (2000 <= year <= 2100):
+        raise ValueError("Tahun prakiraan harus berada di rentang 2000-2100.")
+    if not (1 <= month <= 12):
+        raise ValueError("Bulan prakiraan harus berada di rentang 1-12.")
+    return f"pmbgi:prakiraan_{year}_{month}"
+
+
+def is_allowed_wms_layer(layer: str) -> bool:
+    """Allow only official PVMBG pmbgi:* hazard/potential WMS layers."""
+    if layer in _WMS_STATIC_IDS:
+        return True
+    return bool(_WMS_PRAKIRAAN_RE.match(layer))
+
+
+def get_wms_catalog(now: datetime | None = None) -> list[dict[str, str]]:
+    """Return official PVMBG pmbgi:* WMS layers including current month's prakiraan."""
+    ref = now or datetime.now(timezone.utc)
+    prakiraan_layer = build_prakiraan_layer(ref.year, ref.month)
+    return [
+        *WMS_STATIC_LAYERS,
+        {
+            "layer": prakiraan_layer,
+            "title": f"Prakiraan Gerakan Tanah ({ref.year}-{ref.month})",
+            "category": "Prakiraan Bulanan",
+            "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
+        },
+    ]
 
 _QUAKE_COUNT_RE = re.compile(r"(\d+)\s*kali\s+gempa", re.IGNORECASE)
 _EARTHQUAKE_COORD_RE = re.compile(
@@ -116,6 +190,7 @@ class MagmaClient:
         self._last_login_epoch: float = 0.0
         self._last_request_ts: float = 0.0
         self._cache: dict[str, CacheEntry] = {}
+        self._tile_cache: OrderedDict[tuple[Any, ...], bytes] = OrderedDict()
         self._load_token_cache()
 
     def _load_token_cache(self) -> None:
@@ -357,6 +432,52 @@ class MagmaClient:
             data=data, fetched_at=now, monotonic_ts=time.monotonic()
         )
         return self._wrap_response(data, now, False)
+
+    async def get_wms_tile(self, params: dict[str, Any]) -> bytes:
+        """Fetch and cache public GeoServer WMS PNG tile from MAGMA Geospatial API."""
+        cache_key = (
+            params["layers"],
+            params["bbox"],
+            params["width"],
+            params["height"],
+            params["srs"],
+            params["version"],
+            params.get("styles", ""),
+        )
+        cached = self._tile_cache.get(cache_key)
+        if cached is not None:
+            self._tile_cache.move_to_end(cache_key)
+            return cached
+
+        wms_params = {
+            "service": "WMS",
+            "request": "GetMap",
+            "layers": params["layers"],
+            "styles": params.get("styles", ""),
+            "format": "image/png",
+            "transparent": "true",
+            "version": params["version"],
+            "tiled": "true",
+            "width": params["width"],
+            "height": params["height"],
+            "srs": params["srs"],
+            "bbox": params["bbox"],
+        }
+        async with httpx.AsyncClient(
+            base_url=settings.magma_api_base_url,
+            timeout=20.0,
+        ) as client:
+            response = await client.get(
+                "/api/public/geohazard/map-layer/wms",
+                params=wms_params,
+            )
+            response.raise_for_status()
+            tile_bytes = response.content
+
+        self._tile_cache[cache_key] = tile_bytes
+        if len(self._tile_cache) > _MAX_WMS_TILE_CACHE:
+            self._tile_cache.popitem(last=False)
+        return tile_bytes
 
 
 def _parse_magma_datetime(value: str) -> datetime | None:

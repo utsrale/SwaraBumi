@@ -65,6 +65,7 @@ Aplikasi web berjalan di `http://localhost:5173`.
 - [ ] **Batas penggunaan API:** Login maksimal 1x per jam, token dipakai ulang, tidak ada *polling* < 3 detik, dan hasil selalu di-*cache*.
 - [ ] **Atribusi resmi:** Setiap tampilan mencantumkan sumber `"MAGMA Indonesia, PVMBG"`, waktu pembaruan terakhir, dan keterangan bukan kanal peringatan resmi PVMBG.
 - [ ] **Tanpa tafsir ulang status:** Status dan level resmi ditampilkan apa adanya; analisis statistik diberi label terpisah.
+- [ ] **Peta potensi/kerentanan resmi:** KRB, ZKGT, peta potensi tsunami, dan prakiraan bulanan ditampilkan langsung dari layer WMS `pmbgi:*` tanpa diprediksi ulang.
 - [ ] **Tanpa logo instansi:** Tidak menggunakan logo PVMBG, Badan Geologi, maupun Kementerian ESDM.
 - [ ] **Open source & lisensi:** Seluruh library tercatat nama, versi, sumber, dan lisensinya di [docs/DEPENDENCIES_AND_LICENSES.md](docs/DEPENDENCIES_AND_LICENSES.md).
 - [ ] **Audit keamanan & AI:** Hasil `pip-audit` / `npm audit` dicatat di [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) dan penggunaan asisten AI dicatat di [docs/AI_USAGE.md](docs/AI_USAGE.md).

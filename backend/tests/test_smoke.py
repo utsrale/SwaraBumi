@@ -2,6 +2,10 @@
 
 from app.config import settings
 from app.magma_client import (
+    WMS_STATIC_LAYERS,
+    build_prakiraan_layer,
+    get_wms_catalog,
+    is_allowed_wms_layer,
     parse_earthquake_coords,
     parse_var_quake_count,
     parse_wind_direction,
@@ -63,3 +67,27 @@ def test_parse_earthquake_coords() -> None:
     )
     assert coords == (-4.4, 132.49)
     assert parse_earthquake_coords("Lokasi tidak tercantum.") is None
+
+
+def test_build_prakiraan_layer_no_leading_zero() -> None:
+    assert build_prakiraan_layer(2026, 1) == "pmbgi:prakiraan_2026_1"
+    assert build_prakiraan_layer(2026, 10) == "pmbgi:prakiraan_2026_10"
+    assert build_prakiraan_layer(2026, 12) == "pmbgi:prakiraan_2026_12"
+
+
+def test_is_allowed_wms_layer_allowlist() -> None:
+    for item in WMS_STATIC_LAYERS:
+        assert is_allowed_wms_layer(item["layer"])
+    assert is_allowed_wms_layer("pmbgi:prakiraan_2026_12")
+    assert not is_allowed_wms_layer("stakeholder_pvmbg:Jabar_Zonasi")
+    assert not is_allowed_wms_layer("pmbgi:prakiraan_2026_01")
+    assert not is_allowed_wms_layer("pmbgi:unknown_layer")
+
+
+def test_get_wms_catalog_has_static_and_prakiraan() -> None:
+    catalog = get_wms_catalog()
+    layer_ids = [item["layer"] for item in catalog]
+    assert len(catalog) == 7
+    assert "pmbgi:KRB_GA_2023_KSP" in layer_ids
+    assert "pmbgi:zkgt_indonesia" in layer_ids
+    assert any(lid.startswith("pmbgi:prakiraan_") for lid in layer_ids)

@@ -8,11 +8,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .magma_client import magma_client
+from .magma_client import get_wms_catalog, is_allowed_wms_layer, magma_client
 from .stats_spatial import (
     analyze_vona_distribution,
     build_citizen_summary,
@@ -132,3 +132,61 @@ async def get_geohazard_my_location(
 ) -> dict[str, Any]:
     """Proxy public MAGMA Geospatial API for location-based hazard awareness."""
     return await magma_client.get_location_awareness(lat=lat, lng=lng)
+
+
+@app.get("/api/geohazard/wms-layers")
+def list_official_wms_layers() -> dict[str, Any]:
+    """Return official PVMBG pmbgi:* WMS hazard and susceptibility layer catalog."""
+    return {
+        "source": settings.official_source,
+        "disclaimer": settings.official_disclaimer,
+        "wms_proxy_url": "/api/geohazard/wms",
+        "note": "Layer potensi/kerentanan resmi PVMBG ditampilkan apa adanya tanpa prediksi ulang.",
+        "layers": get_wms_catalog(),
+    }
+
+
+@app.get("/api/geohazard/wms")
+async def proxy_geohazard_wms_tile(
+    layers: str = Query(..., description="Official pmbgi:<nama_layer> identifier"),
+    bbox: str = Query(..., description="4 comma-separated bounding box numbers"),
+    width: int = Query(256, ge=64, le=1024),
+    height: int = Query(256, ge=64, le=1024),
+    srs: str = Query("EPSG:3857", pattern=r"^EPSG:(3857|4326)$"),
+    version: str = Query("1.1.1", pattern=r"^(1\.1\.1|1\.3\.0)$"),
+    styles: str = Query("", max_length=64),
+) -> Response:
+    """Proxy official PVMBG pmbgi:* GeoServer WMS PNG tiles with strict allowlist."""
+    clean_layer = layers.strip()
+    if not is_allowed_wms_layer(clean_layer):
+        raise HTTPException(
+            status_code=400,
+            detail="Layer WMS harus berasal dari daftar resmi pmbgi:* PVMBG.",
+        )
+
+    parts = [p.strip() for p in bbox.split(",")]
+    if len(parts) != 4:
+        raise HTTPException(status_code=400, detail="Parameter bbox harus berisi 4 angka.")
+    try:
+        [float(p) for p in parts]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail="Parameter bbox harus berupa angka yang valid."
+        ) from exc
+
+    tile_bytes = await magma_client.get_wms_tile(
+        {
+            "layers": clean_layer,
+            "bbox": ",".join(parts),
+            "width": width,
+            "height": height,
+            "srs": srs,
+            "version": version,
+            "styles": styles.strip(),
+        }
+    )
+    return Response(
+        content=tile_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )

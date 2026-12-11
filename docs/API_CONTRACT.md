@@ -8,7 +8,9 @@ Dokumen ini menjadi kesepakatan format JSON antara **Backend (Orang 1)**, **Stat
 * **Runtun Waktu VAR & Status:** `GET /api/v2/volcano/var/filter?code=MER&start_date=...&end_date=...`
 * **VONA & Mawar Angin:** `GET /api/v2/volcano/vona/filter?code=MER&start_date=...&end_date=...`
 * **Gerakan Tanah & Gempa:** `GET /api/v2/ground-movement/filter` & `GET /api/v2/earthquake-tsunami/filter`
-* **Geospatial Publik (tanpa token):** `GET /api/public/geohazard/my-location?lat=...&lng=...`
+* **Geospatial Publik (tanpa token):** `GET /api/public/geohazard/my-location?lat=...&lng=...` & `GET /api/public/geohazard/map-layer/wms?layers=pmbgi:<nama_layer>...`
+
+> **Batasan Pemodelan PVMBG:** Data riwayat kejadian (VAR, VEN, VONA, gerakan tanah, dan gempa) adalah fakta historis yang boleh dianalisis/dimodelkan. Peta potensi/kerentanan resmi (KRB, ZKGT, potensi tsunami, dan prakiraan bulanan) **tidak boleh diprediksi ulang** dan wajib diambil apa adanya dari layer WMS `pmbgi:*`.
 
 ---
 
@@ -61,3 +63,25 @@ Mengembalikan titik kepadatan gempa bumi dan gerakan tanah untuk peta Leaflet.
 
 ## 4. `GET /api/geohazard/my-location?lat=-7.542&lng=110.446`
 Memproksi endpoint publik MAGMA Geospatial API untuk menampilkan informasi potensi bahaya geologi di koordinat tertentu, lengkap dengan atribusi resmi.
+
+## 5. `GET /api/geohazard/wms-layers` & `GET /api/geohazard/wms`
+Mengembalikan daftar layer resmi workspace `pmbgi` PVMBG dan memproksi tile PNG WMS (`/api/public/geohazard/map-layer/wms`) untuk Leaflet:
+
+| Layer (`pmbgi:<nama_layer>`) | Keterangan |
+| :--- | :--- |
+| `pmbgi:KRB_GA_2023_KSP` | KRB Gunungapi |
+| `pmbgi:ga_rek` | Peta Zona Rekomendasi Gunungapi |
+| `pmbgi:zkgt_indonesia` | Zona Kerentanan Gerakan Tanah Indonesia (ZKGT) |
+| `pmbgi:krb_gempa_bumi_indonesia` | KRB Gempa Bumi Indonesia |
+| `pmbgi:krb_tsunami_indonesia` | KRB Tsunami Indonesia |
+| `pmbgi:peta_potensi_tsunami_indonesia` | Peta Potensi Tsunami Indonesia |
+| `pmbgi:prakiraan_{year}_{month}` | Prakiraan bulanan (`year` 4 digit, `month` tanpa leading zero: `1`–`12`, mis. `pmbgi:prakiraan_2026_12`) |
+
+Contoh pemakaian di Leaflet (`Orang 4`):
+```js
+L.tileLayer.wms(WMS_PROXY_URL, {
+  layers: "pmbgi:KRB_GA_2023_KSP",
+  format: "image/png",
+  transparent: true,
+});
+```
