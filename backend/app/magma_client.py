@@ -43,12 +43,6 @@ WMS_STATIC_LAYERS: list[dict[str, str]] = [
         "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
     },
     {
-        "layer": "pmbgi:zkgt_indonesia",
-        "title": "Zona Kerentanan Gerakan Tanah Indonesia (ZKGT)",
-        "category": "Gerakan Tanah",
-        "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
-    },
-    {
         "layer": "pmbgi:krb_gempa_bumi_indonesia",
         "title": "KRB Gempa Bumi Indonesia",
         "category": "Gempa Bumi",
@@ -68,39 +62,17 @@ WMS_STATIC_LAYERS: list[dict[str, str]] = [
     },
 ]
 _WMS_STATIC_IDS: set[str] = {item["layer"] for item in WMS_STATIC_LAYERS}
-_WMS_PRAKIRAAN_RE = re.compile(r"^pmbgi:prakiraan_(20\d{2})_([1-9]|1[0-2])$")
 _MAX_WMS_TILE_CACHE = 256
 
 
-def build_prakiraan_layer(year: int, month: int) -> str:
-    """Build official monthly forecast layer name without leading zero on month."""
-    if not (2000 <= year <= 2100):
-        raise ValueError("Tahun prakiraan harus berada di rentang 2000-2100.")
-    if not (1 <= month <= 12):
-        raise ValueError("Bulan prakiraan harus berada di rentang 1-12.")
-    return f"pmbgi:prakiraan_{year}_{month}"
-
-
 def is_allowed_wms_layer(layer: str) -> bool:
-    """Allow only official PVMBG pmbgi:* hazard/potential WMS layers."""
-    if layer in _WMS_STATIC_IDS:
-        return True
-    return bool(_WMS_PRAKIRAAN_RE.match(layer))
+    """Allow only official PVMBG pmbgi:* volcano, earthquake, and tsunami WMS layers."""
+    return layer in _WMS_STATIC_IDS
 
 
-def get_wms_catalog(now: datetime | None = None) -> list[dict[str, str]]:
-    """Return official PVMBG pmbgi:* WMS layers including current month's prakiraan."""
-    ref = now or datetime.now(timezone.utc)
-    prakiraan_layer = build_prakiraan_layer(ref.year, ref.month)
-    return [
-        *WMS_STATIC_LAYERS,
-        {
-            "layer": prakiraan_layer,
-            "title": f"Prakiraan Gerakan Tanah ({ref.year}-{ref.month})",
-            "category": "Prakiraan Bulanan",
-            "policy": "Data resmi PVMBG (ditampilkan apa adanya, tidak diprediksi ulang).",
-        },
-    ]
+def get_wms_catalog() -> list[dict[str, str]]:
+    """Return official PVMBG pmbgi:* WMS layers for volcano, earthquake, and tsunami."""
+    return list(WMS_STATIC_LAYERS)
 
 _QUAKE_COUNT_RE = re.compile(r"(\d+)\s*kali\s+gempa", re.IGNORECASE)
 _EARTHQUAKE_COORD_RE = re.compile(
@@ -374,7 +346,7 @@ class MagmaClient:
         return self._wrap_response(data, now, False)
 
     async def get_hazard_events(self, days: int = 30) -> dict[str, Any]:
-        """Fetch ground-movement & earthquake events for spatial density mapping."""
+        """Fetch earthquake & tsunami events for spatial density mapping."""
         cache_key = f"hazards:{days}"
         entry = self._cache.get(cache_key)
         if entry and self._is_cache_valid(entry):
@@ -392,10 +364,8 @@ class MagmaClient:
                 "end_date": end_date.isoformat(),
                 "page": 1,
             }
-            gm_payload = await self._get_v2("/api/v2/ground-movement/filter", params)
             eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
             data = _build_hazards_from_v2(
-                gm_payload.get("data", []) if isinstance(gm_payload, dict) else [],
                 eq_payload.get("data", []) if isinstance(eq_payload, dict) else [],
             )
 
@@ -544,28 +514,14 @@ def _build_history_from_v2(
     }
 
 
-def _build_hazards_from_v2(
-    gm_rows: list[dict[str, Any]], eq_rows: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
+def _build_hazards_from_v2(eq_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
-    for row in gm_rows:
-        lat = row.get("latitude")
-        lon = row.get("longitude")
-        if lat is not None and lon is not None:
-            events.append(
-                {
-                    "type": "gerakan_tanah",
-                    "lat": float(lat),
-                    "lon": float(lon),
-                    "weight": 1.0,
-                }
-            )
     for row in eq_rows:
         coords = parse_earthquake_coords(row.get("deskripsi"))
         if coords:
             events.append(
                 {
-                    "type": "gempa_bumi",
+                    "type": "gempa_tsunami",
                     "lat": coords[0],
                     "lon": coords[1],
                     "weight": 1.0,
@@ -636,10 +592,10 @@ def _mock_volcano_history(volcano_id: str) -> dict[str, Any]:
 
 def _mock_hazards() -> list[dict[str, Any]]:
     return [
-        {"type": "gempa_bumi", "lat": -7.82, "lon": 110.35, "weight": 1.0},
-        {"type": "gempa_bumi", "lat": -7.85, "lon": 110.39, "weight": 0.8},
-        {"type": "gerakan_tanah", "lat": -7.31, "lon": 109.91, "weight": 0.9},
-        {"type": "gerakan_tanah", "lat": -7.34, "lon": 109.94, "weight": 1.0},
+        {"type": "gempa_tsunami", "lat": -7.82, "lon": 110.35, "weight": 1.0},
+        {"type": "gempa_tsunami", "lat": -7.85, "lon": 110.39, "weight": 0.8},
+        {"type": "gempa_tsunami", "lat": -8.12, "lon": 110.51, "weight": 0.9},
+        {"type": "gempa_tsunami", "lat": -8.25, "lon": 110.65, "weight": 1.0},
     ]
 
 

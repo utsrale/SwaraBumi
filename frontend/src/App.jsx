@@ -123,7 +123,7 @@ export default function App() {
                 Slot Grafik Apache ECharts (Control Chart EWMA/CUSUM, Kaplan-Meier, Mawar Angin)
               </div>
               <div className="slot-box">
-                Slot Peta Kepadatan Leaflet + OpenStreetMap (Gempa Bumi &amp; Gerakan Tanah)
+                Slot Peta Kepadatan Leaflet + OpenStreetMap (Gempa Bumi, Tsunami &amp; Layer KRB Resmi)
               </div>
             </section>
           )}

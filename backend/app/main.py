@@ -112,7 +112,7 @@ async def get_volcano_analytics(volcano_id: str) -> dict[str, Any]:
 
 @app.get("/api/hazards/density")
 async def get_hazards_density() -> dict[str, Any]:
-    """Return earthquake & landslide density points for map visualization."""
+    """Return earthquake & tsunami density points for map visualization."""
     hazards_resp = await magma_client.get_hazard_events()
     kde = compute_kde_grid(hazards_resp["data"])
     return {
