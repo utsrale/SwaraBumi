@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+import { formatDecimalId, formatWibTimestamp, haversineKm } from "../geo.js";
+import { validateChatMessage, CHAT_MAX_LENGTH } from "../chat.js";
+import { loadStorage, saveStorage } from "../storage.js";
+import {
+  describeActivityLevel,
+  describeLevelGuidance,
+  getDominantWindDirection,
+} from "../citizenTranslate.js";
+import {
+  SIMULATION_SCENARIOS,
+  evaluateEarlyWarnings,
+  getHazardAlertSummary,
+} from "../earlyWarning.js";
+import { buildHazardTimeline } from "../timeline.js";
+
+describe("geo utilities", () => {
+  it("computes realistic distance between Sleman and Merapi", () => {
+    const dist = haversineKm(-7.716, 110.355, -7.5407, 110.4457);
+    expect(dist).toBeGreaterThan(15);
+    expect(dist).toBeLessThan(30);
+  });
+
+  it("returns null on invalid coordinates", () => {
+    expect(haversineKm(null, 110, -7.5, 110.4)).toBeNull();
+  });
+
+  it("formats Indonesian decimals and WIB timestamp", () => {
+    expect(formatDecimalId(1.84, 2)).toBe("1,84");
+    expect(formatDecimalId(null)).toBe("-");
+    expect(formatWibTimestamp("2026-12-11T05:00:00+00:00")).toContain("WIB");
+  });
+});
+
+describe("chat validation", () => {
+  it("accepts valid community message", () => {
+    const res = validateChatMessage({
+      sender: "Budi",
+      kecamatan: "Pakem",
+      category: "Hujan Abu",
+      text: "Terpantau abu tipis di jalan utama.",
+    });
+    expect(res.valid).toBe(true);
+    expect(res.payload.sender).toBe("Budi");
+  });
+
+  it("rejects empty or oversized message", () => {
+    expect(
+      validateChatMessage({
+        sender: "B",
+        kecamatan: "Pakem",
+        category: "Hujan Abu",
+        text: "Tes",
+      }).valid
+    ).toBe(false);
+
+    expect(
+      validateChatMessage({
+        sender: "Budi",
+        kecamatan: "Pakem",
+        category: "Hujan Abu",
+        text: "a".repeat(CHAT_MAX_LENGTH + 1),
+      }).valid
+    ).toBe(false);
+  });
+});
+
+describe("storage helper", () => {
+  it("saves and loads JSON safely", () => {
+    expect(saveStorage("swarabumi_test_key", { ok: true })).toBe(true);
+    expect(loadStorage("swarabumi_test_key", { ok: false })).toEqual({ ok: true });
+  });
+});
+
+describe("citizen translation helpers", () => {
+  it("translates z-score thresholds into plain Indonesian", () => {
+    expect(describeActivityLevel(null).label).toBe("Data belum cukup");
+    expect(describeActivityLevel(0.1).label).toBe("Seperti Biasanya");
+    expect(describeActivityLevel(1.0).label).toBe("Sedikit Lebih Ramai");
+    expect(describeActivityLevel(1.8).label).toBe("Lebih Tinggi dari Biasanya");
+    expect(describeActivityLevel(2.7).label).toBe("Jauh Lebih Ramai dari Biasanya");
+  });
+
+  it("extracts dominant wind direction in Indonesian", () => {
+    expect(getDominantWindDirection(null)).toBeNull();
+    expect(
+      getDominantWindDirection({ sectors: { N: 1, E: 5, SW: 2 } })
+    ).toEqual({ code: "E", label: "Timur", count: 5 });
+  });
+
+  it("returns plain guidance per MAGMA level", () => {
+    expect(describeLevelGuidance(3)).toContain("Status Siaga");
+    expect(describeLevelGuidance(4)).toContain("Status Awas");
+  });
+});
+
+describe("early warning engine", () => {
+  const sampleVolcanoes = [
+    {
+      id: "LEW",
+      name: "Lewotobi Laki-laki",
+      level: 4,
+      lat: -8.541,
+      lon: 122.775,
+      region: "Nusa Tenggara Timur",
+    },
+    {
+      id: "MER",
+      name: "Merapi",
+      level: 3,
+      lat: -7.5407,
+      lon: 110.4457,
+      region: "DIY & Jawa Tengah",
+    },
+  ];
+  const sampleGeohazards = {
+    earthquakes: [
+      {
+        id: "eq-1",
+        magnitude: 5.2,
+        lat: -7.9,
+        lon: 110.4,
+        location: "Bantul",
+        depth_km: 14,
+        tsunami_status: "Tidak berpotensi tsunami",
+      },
+    ],
+    tsunami: { status: "Tidak ada peringatan tsunami" },
+    landslides: [],
+  };
+  const yogyakarta = { lat: -7.7956, lng: 110.3695 };
+
+  it("includes Level IV volcano globally and Level III/quake within radius", () => {
+    const warnings = evaluateEarlyWarnings({
+      volcanoes: sampleVolcanoes,
+      geohazards: sampleGeohazards,
+      userLocation: yogyakarta,
+      radiusKm: 100,
+    });
+    const ids = warnings.map((w) => w.id);
+    expect(ids).toContain("volcano-LEW-lv4");
+    expect(ids).toContain("volcano-MER-lv3");
+    expect(ids).toContain("quake-eq-1");
+  });
+
+  it("prepends active simulation scenario and summarizes 4 hazards", () => {
+    const sim = SIMULATION_SCENARIOS[1];
+    const warnings = evaluateEarlyWarnings({
+      volcanoes: [],
+      geohazards: sampleGeohazards,
+      userLocation: yogyakarta,
+      radiusKm: 50,
+      simulatedAlert: sim,
+    });
+    expect(warnings[0].id).toBe(sim.id);
+
+    const summary = getHazardAlertSummary({
+      volcanoes: sampleVolcanoes,
+      geohazards: sampleGeohazards,
+      userLocation: yogyakarta,
+      radiusKm: 100,
+      simulatedAlert: sim,
+    });
+    expect(summary).toHaveLength(4);
+    expect(summary.find((item) => item.id === "tsunami")?.status).toBe("awas");
+  });
+});
+
+describe("hazard timeline builder", () => {
+  const sampleVolcanoes = [
+    {
+      id: "LEW",
+      name: "Lewotobi Laki-laki",
+      region: "NTT",
+      level: 4,
+      status_label: "Level IV (Awas)",
+      occurred_at: "2026-12-11T11:30:00+07:00",
+    },
+    {
+      id: "KRA",
+      name: "Anak Krakatau",
+      region: "Lampung",
+      level: 2,
+      status_label: "Level II (Waspada)",
+      occurred_at: "2026-12-10T18:20:00+07:00",
+    },
+  ];
+  const sampleEarthquakes = [
+    {
+      id: "EQ-1",
+      location: "Samudra Hindia selatan",
+      magnitude: 5.1,
+      depth_km: 10,
+      mmi: "II-III MMI",
+      tsunami_status: "Tidak berpotensi tsunami",
+      occurred_at: "2026-12-11T11:48:00+07:00",
+    },
+    {
+      id: "EQ-4",
+      location: "Garut selatan",
+      magnitude: 3.4,
+      depth_km: 18,
+      mmi: "II MMI",
+      tsunami_status: "Tidak berpotensi tsunami",
+      occurred_at: "2026-12-10T21:15:00+07:00",
+    },
+  ];
+
+  it("groups events chronologically into Hari ini and Kemarin with prominence", () => {
+    const groups = buildHazardTimeline({
+      volcanoes: sampleVolcanoes,
+      earthquakes: sampleEarthquakes,
+      tsunami: {
+        active_warnings: 0,
+        status_label: "Tidak ada peringatan tsunami aktif",
+        occurred_at: "2026-12-11T09:00:00+07:00",
+      },
+      landslides: [],
+      hazardFilter: "semua",
+    });
+
+    expect(groups.map((g) => g.dateGroup)).toEqual(["Hari ini", "Kemarin"]);
+    expect(groups[0].items[0].id).toBe("gempa-EQ-1");
+    expect(groups[0].items[0].timeLabel).toBe("11:48");
+    expect(groups[0].items[0].prominent).toBe(true);
+    expect(groups[0].items[2].id).toBe("tsunami-status");
+    expect(groups[0].items[2].prominent).toBe(false);
+    expect(groups[1].items[0].id).toBe("gempa-EQ-4");
+    expect(groups[1].items[0].prominent).toBe(false);
+  });
+
+  it("filters timeline by hazard type", () => {
+    const groups = buildHazardTimeline({
+      volcanoes: sampleVolcanoes,
+      earthquakes: sampleEarthquakes,
+      hazardFilter: "gunung_api",
+    });
+    const allIds = groups.flatMap((g) => g.items.map((i) => i.id));
+    expect(allIds).toEqual(["gunung-LEW", "gunung-KRA"]);
+  });
+});
+
+describe("multi-location watchlist warnings", () => {
+  it("triggers warning when a saved family location is near a Level III volcano", () => {
+    const warnings = evaluateEarlyWarnings({
+      volcanoes: [
+        {
+          id: "SMR",
+          name: "Semeru",
+          level: 3,
+          lat: -8.1077,
+          lon: 112.9224,
+          region: "Jawa Timur",
+        },
+      ],
+      userLocation: { label: "Padang", lat: -0.9471, lng: 100.4172 },
+      savedLocations: [
+        { id: "loc-1", label: "Rumah Orang Tua (Lumajang)", lat: -8.1335, lng: 113.2248 },
+      ],
+      radiusKm: 50,
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].matchedLocationLabel).toBe("Rumah Orang Tua (Lumajang)");
+    expect(warnings[0].title).toContain("Rumah Orang Tua (Lumajang)");
+  });
+});

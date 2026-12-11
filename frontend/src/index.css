@@ -1,80 +1,163 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  color-scheme: light;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.5;
-  color: #1e293b;
-  background-color: #f8fafc;
+  --canvas: #FFFFFF;
+  --backdrop: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-subtle: #F8FAFC;
+  --line: #E2E8F0;
+  --line-strong: #CBD5E1;
+  --ink: #0F172A;
+  --muted: #475569;
+  --accent: #0F172A;
+  --accent-hover: #1E293B;
+  --accent-soft: #F1F5F9;
+  --on-accent: #FFFFFF;
+
+  --info-bg: #F8FAFC;
+  --info-border: #E2E8F0;
+  --info-ink: #334155;
+  --info-accent: #0F172A;
+
+  --status-1: #64748B;
+  --status-2: #D97706;
+  --status-2-ink: #FFFFFF;
+  --status-3: #EA580C;
+  --status-4: #DC2626;
+
+  --alert-awas-bg: #FEF2F2;
+  --alert-siaga-bg: #FFF7ED;
+  --alert-waspada-bg: #FFFBEB;
+
+  --gempa-bg: #F8FAFC;
+  --gempa-ink: #334155;
+  --tsunami-bg: #F8FAFC;
+  --tsunami-ink: #0F766E;
+  --tsunami-hero: #0F766E;
+  --longsor-bg: #F8FAFC;
+  --longsor-ink: #334155;
 }
 
-* {
-  box-sizing: border-box;
+.dark {
+  --canvas: #000000;
+  --backdrop: #000000;
+  --surface: #09090B;
+  --surface-subtle: #141418;
+  --line: #26262C;
+  --line-strong: #3F3F46;
+  --ink: #FAFAFA;
+  --muted: #A1A1AA;
+  --accent: #FAFAFA;
+  --accent-hover: #E4E4E7;
+  --accent-soft: #1E1E24;
+  --on-accent: #09090B;
+
+  --info-bg: #09090B;
+  --info-border: #26262C;
+  --info-ink: #D4D4D8;
+  --info-accent: #FAFAFA;
+
+  --status-1: #71717A;
+  --status-2: #F59E0B;
+  --status-2-ink: #09090B;
+  --status-3: #F97316;
+  --status-4: #EF4444;
+
+  --alert-awas-bg: #2A0E12;
+  --alert-siaga-bg: #271509;
+  --alert-waspada-bg: #261E0A;
+
+  --gempa-bg: #141418;
+  --gempa-ink: #D4D4D8;
+  --tsunami-bg: #141418;
+  --tsunami-ink: #2DD4BF;
+  --tsunami-hero: #0D9488;
+  --longsor-bg: #141418;
+  --longsor-ink: #D4D4D8;
 }
 
-body {
-  margin: 0;
+.cvd {
+  --status-2: #0072B2;
+  --status-2-ink: #FFFFFF;
+  --status-3: #E69F00;
+  --status-4: #D55E00;
 }
 
-.container {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 1.5rem;
+@layer base {
+  html {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-color: var(--backdrop);
+    color: var(--ink);
+  }
+
+  button,
+  [role="button"],
+  a[href],
+  select,
+  input[type="checkbox"],
+  input[type="radio"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
-.compliance-banner {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  font-size: 0.875rem;
-  margin-bottom: 1.25rem;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-.compliance-stale {
-  margin-top: 0.35rem;
-  color: #b45309;
-  font-weight: 600;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-.tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin: 1rem 0;
+/* Leaflet Integration */
+.leaflet-container {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background: var(--surface-subtle);
 }
 
-.tab-btn {
-  padding: 0.5rem 1rem;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  border-radius: 6px;
-  cursor: pointer;
-  font-weight: 500;
+.leaflet-control-zoom {
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+  border-radius: 10px !important;
+  overflow: hidden;
 }
 
-.tab-btn.active {
-  background: #0f172a;
-  color: #ffffff;
-  border-color: #0f172a;
+.leaflet-control-zoom a {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border-bottom-color: var(--line) !important;
 }
 
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
+.leaflet-control-attribution {
+  font-size: 12px !important;
+  background: var(--surface) !important;
+  color: var(--muted) !important;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
 }
 
-.card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 1rem;
+.dark .leaflet-tile-pane {
+  filter: invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%);
 }
 
-.slot-box {
-  border: 1px dashed #94a3b8;
-  border-radius: 8px;
-  padding: 1.5rem;
-  text-align: center;
-  color: #475569;
-  background: #f1f5f9;
-  margin-top: 1rem;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,12 +1,13 @@
 {
-  "name": "pola-gunung-frontend",
+  "name": "swarabumi-frontend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
     "echarts": "^5.5.1",
@@ -16,7 +17,12 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.1.14",
+    "@testing-library/react": "^16.3.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^5.4.11"
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.14",
+    "vite": "^5.4.11",
+    "vitest": "^3.2.4"
   }
 }

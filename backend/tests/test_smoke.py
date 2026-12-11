@@ -3,6 +3,7 @@
 from app.config import settings
 from app.magma_client import (
     WMS_STATIC_LAYERS,
+    _mock_geohazard_feed,
     get_wms_catalog,
     is_allowed_wms_layer,
     parse_earthquake_coords,
@@ -84,3 +85,10 @@ def test_get_wms_catalog_has_official_layers() -> None:
     assert "pmbgi:KRB_GA_2023_KSP" in layer_ids
     assert "pmbgi:krb_gempa_bumi_indonesia" in layer_ids
     assert "pmbgi:krb_tsunami_indonesia" in layer_ids
+
+
+def test_mock_geohazard_feed_has_all_hazard_types() -> None:
+    feed = _mock_geohazard_feed()
+    assert len(feed["earthquakes"]) >= 3
+    assert feed["tsunami"]["active_warnings"] == 0
+    assert len(feed["landslides"]) >= 2

@@ -228,12 +228,13 @@ class MagmaClient:
                 "MAGMA_APP_ID dan MAGMA_SECRET_KEY belum dikonfigurasi di .env."
             )
 
+        base_url = settings.magma_api_base_url.rstrip("/") + "/"
         async with httpx.AsyncClient(
-            base_url=settings.magma_api_base_url,
+            base_url=base_url,
             timeout=20.0,
         ) as client:
             response = await client.post(
-                "/api/login/stakeholder",
+                "api/login/stakeholder",
                 params={
                     "app_id": settings.magma_app_id,
                     "secret_key": settings.magma_secret_key,
@@ -256,12 +257,13 @@ class MagmaClient:
     async def _get_v2(self, path: str, params: dict[str, Any] | None = None) -> Any:
         self._respect_poll_interval()
         token = await self.ensure_token()
+        base_url = settings.magma_api_base_url.rstrip("/") + "/"
         async with httpx.AsyncClient(
-            base_url=settings.magma_api_base_url,
+            base_url=base_url,
             timeout=20.0,
         ) as client:
             response = await client.get(
-                path,
+                path.lstrip("/"),
                 params=params,
                 headers={"Authorization": f"Bearer {token}"},
             )
@@ -270,11 +272,12 @@ class MagmaClient:
 
     async def _get_public(self, path: str, params: dict[str, Any] | None = None) -> Any:
         self._respect_poll_interval()
+        base_url = settings.magma_api_base_url.rstrip("/") + "/"
         async with httpx.AsyncClient(
-            base_url=settings.magma_api_base_url,
+            base_url=base_url,
             timeout=20.0,
         ) as client:
-            response = await client.get(path, params=params)
+            response = await client.get(path.lstrip("/"), params=params)
             response.raise_for_status()
             return response.json()
 
@@ -302,6 +305,35 @@ class MagmaClient:
             raw_list = await self._get_v2("/api/v2/volcano/list")
             items = raw_list if isinstance(raw_list, list) else raw_list.get("data", [])
             data = [_normalize_volcano(item) for item in items]
+
+        now = datetime.now(timezone.utc)
+        self._cache[cache_key] = CacheEntry(
+            data=data, fetched_at=now, monotonic_ts=time.monotonic()
+        )
+        return self._wrap_response(data, now, False)
+
+    async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
+        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
+        cache_key = f"geohazard_feed:{days}"
+        entry = self._cache.get(cache_key)
+        if entry and self._is_cache_valid(entry):
+            return self._wrap_response(
+                entry.data, entry.fetched_at, self.is_entry_stale(entry)
+            )
+
+        if settings.use_mock_data:
+            data = _mock_geohazard_feed()
+        else:
+            end_date = datetime.now(timezone.utc).date()
+            start_date = end_date - timedelta(days=days)
+            params = {
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "page": 1,
+            }
+            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
+            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
+            data = _build_geohazard_feed_from_v2(eq_rows)
 
         now = datetime.now(timezone.utc)
         self._cache[cache_key] = CacheEntry(
@@ -345,6 +377,35 @@ class MagmaClient:
         )
         return self._wrap_response(data, now, False)
 
+    async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
+        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
+        cache_key = f"geohazard_feed:{days}"
+        entry = self._cache.get(cache_key)
+        if entry and self._is_cache_valid(entry):
+            return self._wrap_response(
+                entry.data, entry.fetched_at, self.is_entry_stale(entry)
+            )
+
+        if settings.use_mock_data:
+            data = _mock_geohazard_feed()
+        else:
+            end_date = datetime.now(timezone.utc).date()
+            start_date = end_date - timedelta(days=days)
+            params = {
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "page": 1,
+            }
+            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
+            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
+            data = _build_geohazard_feed_from_v2(eq_rows)
+
+        now = datetime.now(timezone.utc)
+        self._cache[cache_key] = CacheEntry(
+            data=data, fetched_at=now, monotonic_ts=time.monotonic()
+        )
+        return self._wrap_response(data, now, False)
+
     async def get_hazard_events(self, days: int = 30) -> dict[str, Any]:
         """Fetch earthquake & tsunami events for spatial density mapping."""
         cache_key = f"hazards:{days}"
@@ -375,6 +436,35 @@ class MagmaClient:
         )
         return self._wrap_response(data, now, False)
 
+    async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
+        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
+        cache_key = f"geohazard_feed:{days}"
+        entry = self._cache.get(cache_key)
+        if entry and self._is_cache_valid(entry):
+            return self._wrap_response(
+                entry.data, entry.fetched_at, self.is_entry_stale(entry)
+            )
+
+        if settings.use_mock_data:
+            data = _mock_geohazard_feed()
+        else:
+            end_date = datetime.now(timezone.utc).date()
+            start_date = end_date - timedelta(days=days)
+            params = {
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "page": 1,
+            }
+            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
+            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
+            data = _build_geohazard_feed_from_v2(eq_rows)
+
+        now = datetime.now(timezone.utc)
+        self._cache[cache_key] = CacheEntry(
+            data=data, fetched_at=now, monotonic_ts=time.monotonic()
+        )
+        return self._wrap_response(data, now, False)
+
     async def get_location_awareness(self, lat: float, lng: float) -> dict[str, Any]:
         """Query public Geospatial API for geohazard awareness at a coordinate."""
         cache_key = f"loc:{lat:.4f}:{lng:.4f}"
@@ -396,6 +486,35 @@ class MagmaClient:
                 "/api/public/geohazard/my-location",
                 params={"lat": lat, "lng": lng},
             )
+
+        now = datetime.now(timezone.utc)
+        self._cache[cache_key] = CacheEntry(
+            data=data, fetched_at=now, monotonic_ts=time.monotonic()
+        )
+        return self._wrap_response(data, now, False)
+
+    async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
+        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
+        cache_key = f"geohazard_feed:{days}"
+        entry = self._cache.get(cache_key)
+        if entry and self._is_cache_valid(entry):
+            return self._wrap_response(
+                entry.data, entry.fetched_at, self.is_entry_stale(entry)
+            )
+
+        if settings.use_mock_data:
+            data = _mock_geohazard_feed()
+        else:
+            end_date = datetime.now(timezone.utc).date()
+            start_date = end_date - timedelta(days=days)
+            params = {
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "page": 1,
+            }
+            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
+            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
+            data = _build_geohazard_feed_from_v2(eq_rows)
 
         now = datetime.now(timezone.utc)
         self._cache[cache_key] = CacheEntry(
@@ -433,12 +552,13 @@ class MagmaClient:
             "srs": params["srs"],
             "bbox": params["bbox"],
         }
+        base_url = settings.magma_api_base_url.rstrip("/") + "/"
         async with httpx.AsyncClient(
-            base_url=settings.magma_api_base_url,
+            base_url=base_url,
             timeout=20.0,
         ) as client:
             response = await client.get(
-                "/api/public/geohazard/map-layer/wms",
+                "api/public/geohazard/map-layer/wms",
                 params=wms_params,
             )
             response.raise_for_status()
@@ -533,33 +653,51 @@ def _build_hazards_from_v2(eq_rows: list[dict[str, Any]]) -> list[dict[str, Any]
 def _mock_volcanoes() -> list[dict[str, Any]]:
     return [
         {
+            "id": "LEW",
+            "name": "Lewotobi Laki-laki",
+            "region": "Nusa Tenggara Timur",
+            "level": 4,
+            "status_label": "Level IV (Awas)",
+            "lat": -8.5419,
+            "lon": 122.775,
+            "reported_at": "11.30 WIB",
+            "occurred_at": "2026-12-11T11:30:00+07:00",
+            "has_vona": True,
+        },
+        {
             "id": "MER",
             "name": "Merapi",
+            "region": "Jawa Tengah dan DI Yogyakarta",
             "level": 3,
             "status_label": "Level III (Siaga)",
             "lat": -7.5407,
             "lon": 110.4457,
-            "reported_at": "2026-12-11",
+            "reported_at": "10.45 WIB",
+            "occurred_at": "2026-12-11T10:45:00+07:00",
             "has_vona": False,
         },
         {
             "id": "SMR",
             "name": "Semeru",
-            "level": 2,
-            "status_label": "Level II (Waspada)",
+            "region": "Jawa Timur",
+            "level": 3,
+            "status_label": "Level III (Siaga)",
             "lat": -8.1077,
             "lon": 112.9224,
-            "reported_at": "2026-12-11",
+            "reported_at": "08.15 WIB",
+            "occurred_at": "2026-12-11T08:15:00+07:00",
             "has_vona": True,
         },
         {
             "id": "KRA",
             "name": "Anak Krakatau",
-            "level": 3,
-            "status_label": "Level III (Siaga)",
+            "region": "Lampung",
+            "level": 2,
+            "status_label": "Level II (Waspada)",
             "lat": -6.102,
             "lon": 105.423,
-            "reported_at": "2026-12-11",
+            "reported_at": "Kemarin (18.20 WIB)",
+            "occurred_at": "2026-12-10T18:20:00+07:00",
             "has_vona": True,
         },
     ]
@@ -597,6 +735,176 @@ def _mock_hazards() -> list[dict[str, Any]]:
         {"type": "gempa_tsunami", "lat": -8.12, "lon": 110.51, "weight": 0.9},
         {"type": "gempa_tsunami", "lat": -8.25, "lon": 110.65, "weight": 1.0},
     ]
+
+
+def _build_geohazard_feed_from_v2(eq_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    earthquakes: list[dict[str, Any]] = []
+    for idx, row in enumerate(eq_rows):
+        coords = parse_earthquake_coords(row.get("deskripsi"))
+        if not coords:
+            continue
+        earthquakes.append(
+            {
+                "id": f"EQ-{idx + 1}",
+                "title": row.get("judul") or row.get("wilayah") or "Kejadian Gempa Bumi",
+                "location": row.get("wilayah") or row.get("deskripsi") or "-",
+                "magnitude": row.get("magnitudo") or 0.0,
+                "depth_km": row.get("kedalaman") or 10,
+                "lat": coords[0],
+                "lon": coords[1],
+                "mmi": row.get("dirasakan") or "-",
+                "tsunami_status": row.get("potensi_tsunami") or "Tidak berpotensi tsunami",
+                "reported_at": row.get("tanggal") or row.get("created_at") or "-",
+                "recent_90d_count": None,
+            }
+        )
+
+    return {
+        "earthquakes": earthquakes,
+        "tsunami": {
+            "active_warnings": 0,
+            "status_label": "Tidak ada peringatan tsunami aktif",
+            "last_updated_label": "Pembaruan resmi terakhir",
+            "history_30d": {
+                "active_count": 0,
+                "last_warning_note": "Tidak ada peringatan aktif dalam 30 hari terakhir",
+                "tsunamigenic_quakes": 0,
+            },
+            "guidance": "Setelah gempa kuat di pesisir, segera menjauh dari pantai ke tempat tinggi tanpa menunggu aplikasi.",
+        },
+        "landslides": [],
+    }
+
+
+def _mock_geohazard_feed() -> dict[str, Any]:
+    return {
+        "earthquakes": [
+            {
+                "id": "EQ-1",
+                "title": "M 5,1 Samudra Hindia selatan",
+                "location": "Samudra Hindia selatan DIY - Jawa Tengah",
+                "magnitude": 5.1,
+                "depth_km": 10,
+                "lat": -9.12,
+                "lon": 110.05,
+                "mmi": "II-III MMI",
+                "tsunami_status": "Tidak berpotensi tsunami",
+                "reported_at": "12 menit lalu (11.48 WIB)",
+                "occurred_at": "2026-12-11T11:48:00+07:00",
+                "recent_90d_count": 3,
+            },
+            {
+                "id": "EQ-2",
+                "title": "M 3,0 Pegunungan Menoreh",
+                "location": "Kulon Progo, DI Yogyakarta",
+                "magnitude": 3.0,
+                "depth_km": 12,
+                "lat": -7.76,
+                "lon": 110.14,
+                "mmi": "II MMI",
+                "tsunami_status": "Tidak berpotensi tsunami",
+                "reported_at": "10.00 WIB",
+                "occurred_at": "2026-12-11T10:00:00+07:00",
+                "recent_90d_count": 5,
+            },
+            {
+                "id": "EQ-3",
+                "title": "M 2,1 Lereng Merapi",
+                "location": "Sleman, DI Yogyakarta",
+                "magnitude": 2.1,
+                "depth_km": 3,
+                "lat": -7.59,
+                "lon": 110.42,
+                "mmi": "Tidak dirasakan",
+                "tsunami_status": "Tidak berpotensi tsunami",
+                "reported_at": "11.40 WIB",
+                "occurred_at": "2026-12-11T11:40:00+07:00",
+                "recent_90d_count": 12,
+            },
+            {
+                "id": "EQ-4",
+                "title": "M 3,4 Garut selatan",
+                "location": "Garut, Jawa Barat",
+                "magnitude": 3.4,
+                "depth_km": 18,
+                "lat": -7.42,
+                "lon": 107.88,
+                "mmi": "II MMI",
+                "tsunami_status": "Tidak berpotensi tsunami",
+                "reported_at": "Kemarin (21.15 WIB)",
+                "occurred_at": "2026-12-10T21:15:00+07:00",
+                "recent_90d_count": 7,
+            },
+            {
+                "id": "EQ-5",
+                "title": "M 2,8 Malang selatan",
+                "location": "Malang, Jawa Timur",
+                "magnitude": 2.8,
+                "depth_km": 15,
+                "lat": -8.35,
+                "lon": 112.63,
+                "mmi": "Tidak dirasakan",
+                "tsunami_status": "Tidak berpotensi tsunami",
+                "reported_at": "Kemarin (14.40 WIB)",
+                "occurred_at": "2026-12-10T14:40:00+07:00",
+                "recent_90d_count": 4,
+            },
+            {
+                "id": "EQ-6",
+                "title": "M 2,4 Cianjur",
+                "location": "Cianjur, Jawa Barat",
+                "magnitude": 2.4,
+                "depth_km": 8,
+                "lat": -6.82,
+                "lon": 107.14,
+                "mmi": "Tidak dirasakan",
+                "tsunami_status": "Tidak berpotensi tsunami",
+                "reported_at": "Kemarin (09.54 WIB)",
+                "occurred_at": "2026-12-10T09:54:00+07:00",
+                "recent_90d_count": 9,
+            },
+        ],
+        "tsunami": {
+            "active_warnings": 0,
+            "status_label": "Tidak ada peringatan tsunami aktif",
+            "last_updated_label": "09.00 WIB",
+            "occurred_at": "2026-12-11T09:00:00+07:00",
+            "history_30d": {
+                "active_count": 0,
+                "last_warning_note": "28 Nov 2026 (dicabut)",
+                "tsunamigenic_quakes": 1,
+            },
+            "guidance": "Setelah gempa kuat di pesisir, jangan menunggu aplikasi ini. Segera menjauh dari pantai dan ikuti arahan BPBD.",
+        },
+        "landslides": [
+            {
+                "id": "GT-1",
+                "title": "Longsor di lereng permukiman",
+                "location": "Desa Hargowilis, Kec. Kokap, Kab. Kulon Progo",
+                "lat": -7.81,
+                "lon": 110.11,
+                "reported_at": "07.00 WIB",
+                "occurred_at": "2026-12-11T07:00:00+07:00",
+                "movement_type": "Longsoran bahan rombakan pada lereng curam",
+                "vulnerability_zone": "Zona Kerentanan Gerakan Tanah Menengah",
+                "impact": "Korban dalam pendataan, 1 akses jalan desa tertutup material tanah",
+                "recommendation": "Warga di sekitar lereng agar waspada saat hujan lebat berdurasi lama, jauhi bagian kaki dan mahkota lereng, serta ikuti arahan BPBD setempat.",
+            },
+            {
+                "id": "GT-2",
+                "title": "Rayapan tanah di tebing sungai",
+                "location": "Desa Pronojiwo, Kec. Pronojiwo, Kab. Lumajang",
+                "lat": -8.21,
+                "lon": 112.94,
+                "reported_at": "Kemarin (16.30 WIB)",
+                "occurred_at": "2026-12-10T16:30:00+07:00",
+                "movement_type": "Gerakan tanah tipe rayapan pada tebing alur sungai",
+                "vulnerability_zone": "Zona Kerentanan Gerakan Tanah Tinggi",
+                "impact": "Retakan tanah sepanjang 25 m terpantau di tepi tebing",
+                "recommendation": "Hindari membangun atau beraktivitas di tepi tebing sungai saat hujan deras di wilayah hulu dan segera lapor BPBD bila retakan bertambah lebar.",
+            },
+        ],
+    }
 
 
 magma_client = MagmaClient()

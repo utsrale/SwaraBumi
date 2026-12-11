@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
+import httpx
 
 from .config import settings
 from .magma_client import get_wms_catalog, is_allowed_wms_layer, magma_client
@@ -125,6 +126,12 @@ async def get_hazards_density() -> dict[str, Any]:
     }
 
 
+@app.get("/api/geohazards/feed")
+async def get_geohazard_feed() -> dict[str, Any]:
+    """Return unified earthquakes, tsunami status, and landslides feed."""
+    return await magma_client.get_geohazard_feed()
+
+
 @app.get("/api/geohazard/my-location")
 async def get_geohazard_my_location(
     lat: float = Query(..., ge=-15.0, le=10.0, description="Latitude Indonesia"),
@@ -174,17 +181,23 @@ async def proxy_geohazard_wms_tile(
             status_code=400, detail="Parameter bbox harus berupa angka yang valid."
         ) from exc
 
-    tile_bytes = await magma_client.get_wms_tile(
-        {
-            "layers": clean_layer,
-            "bbox": ",".join(parts),
-            "width": width,
-            "height": height,
-            "srs": srs,
-            "version": version,
-            "styles": styles.strip(),
-        }
-    )
+    try:
+        tile_bytes = await magma_client.get_wms_tile(
+            {
+                "layers": clean_layer,
+                "bbox": ",".join(parts),
+                "width": width,
+                "height": height,
+                "srs": srs,
+                "version": version,
+                "styles": styles.strip(),
+            }
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Gagal mengambil tile WMS resmi PVMBG dari server MAGMA.",
+        ) from exc
     return Response(
         content=tile_bytes,
         media_type="image/png",

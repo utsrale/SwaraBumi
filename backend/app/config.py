@@ -12,7 +12,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    magma_api_base_url: str = "https://magma.esdm.go.id"
+    magma_api_base_url: str = "https://vsi.esdm.go.id/data"
     magma_app_id: str = ""
     magma_secret_key: str = ""
     magma_cache_ttl_seconds: int = 300

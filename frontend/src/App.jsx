@@ -1,134 +1,535 @@
-import React, { useEffect, useState } from "react";
-import ComplianceBanner from "./components/ComplianceBanner.jsx";
-import { getVolcanoAnalytics, getVolcanoes } from "./services/api.js";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AppShell from "./components/AppShell.jsx";
+import EarlyWarningBanner from "./components/EarlyWarningBanner.jsx";
+import { ErrorState, LoadingSkeleton } from "./components/StateViews.jsx";
+import SystemComplianceModal from "./components/SystemComplianceModal.jsx";
+import BerandaView from "./views/BerandaView.jsx";
+import DiskusiView from "./views/DiskusiView.jsx";
+import MenuView from "./views/MenuView.jsx";
+import NotifikasiView from "./views/NotifikasiView.jsx";
+import PanduanView from "./views/PanduanView.jsx";
+import PetaView from "./views/PetaView.jsx";
+import {
+  getGeohazardsFeed,
+  getHazardsDensity,
+  getHealth,
+  getVolcanoAnalytics,
+  getVolcanoes,
+  getWmsLayers,
+} from "./services/api.js";
+import { DEFAULT_USER_LOCATION, haversineKm } from "./utils/geo.js";
+import {
+  DEFAULT_ALERT_PREFS,
+  evaluateEarlyWarnings,
+  playAlertTone,
+  sendBrowserNotification,
+} from "./utils/earlyWarning.js";
+import { loadStorage, saveStorage } from "./utils/storage.js";
+
+const THEME_KEY = "swarabumi_theme_v1";
+const CVD_KEY = "swarabumi_cvd_v1";
+const RADIUS_KEY = "swarabumi_radius_km_v1";
+const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v1";
+const SAVED_LOCATIONS_KEY = "swarabumi_saved_locations_v1";
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("citizen");
+  const [activeTab, setActiveTab] = useState("beranda");
+  const [showNotifikasi, setShowNotifikasi] = useState(false);
+  const [theme, setTheme] = useState(() => loadStorage(THEME_KEY, "light"));
+  const [cvdMode, setCvdMode] = useState(() => loadStorage(CVD_KEY, false));
+  const [userLocation, setUserLocation] = useState(DEFAULT_USER_LOCATION);
+  const [locationStatus, setLocationStatus] = useState(() =>
+    typeof navigator !== "undefined" && "geolocation" in navigator
+      ? "detecting"
+      : "denied"
+  );
+  const userPickedVolcanoRef = useRef(false);
+  const [radiusKm, setRadiusKm] = useState(() => loadStorage(RADIUS_KEY, 100));
+  const [savedLocations, setSavedLocations] = useState(() =>
+    loadStorage(SAVED_LOCATIONS_KEY, [])
+  );
+  const [alertPrefs, setAlertPrefs] = useState(() =>
+    loadStorage(ALERT_PREFS_KEY, DEFAULT_ALERT_PREFS)
+  );
+  const [simulatedAlert, setSimulatedAlert] = useState(null);
+  const [dismissedAlertIds, setDismissedAlertIds] = useState([]);
+  const notifiedIdsRef = useRef(new Set());
+  const [activeChannel, setActiveChannel] = useState("merapi");
+  const [systemModalOpen, setSystemModalOpen] = useState(false);
+
+  const [health, setHealth] = useState(null);
   const [volcanoList, setVolcanoList] = useState(null);
   const [selectedId, setSelectedId] = useState("MER");
   const [analytics, setAnalytics] = useState(null);
-  const [error, setError] = useState("");
+  const [hazardsDensity, setHazardsDensity] = useState(null);
+  const [geohazardsFeed, setGeohazardsFeed] = useState(null);
+  const [wmsLayers, setWmsLayers] = useState([]);
+  const [mapFilter, setMapFilter] = useState("semua");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
 
+  // Sync light/dark and cvd classes on <html>
   useEffect(() => {
-    let active = true;
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.classList.add("dark");
+      root.classList.remove("light");
+    } else {
+      root.classList.remove("dark");
+      root.classList.add("light");
+    }
+    if (cvdMode) {
+      root.classList.add("cvd");
+    } else {
+      root.classList.remove("cvd");
+    }
+    saveStorage(THEME_KEY, theme);
+    saveStorage(CVD_KEY, cvdMode);
+  }, [theme, cvdMode]);
+
+  // Initial load
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
-    Promise.all([getVolcanoes(), getVolcanoAnalytics(selectedId)])
-      .then(([listData, analyticsData]) => {
-        if (!active) return;
-        setVolcanoList(listData);
-        setAnalytics(analyticsData);
+
+    Promise.all([
+      getHealth(controller.signal).catch(() => null),
+      getVolcanoes(controller.signal),
+      getHazardsDensity(controller.signal).catch(() => null),
+      getGeohazardsFeed(controller.signal).catch(() => null),
+      getWmsLayers(controller.signal).catch(() => ({ layers: [] })),
+    ])
+      .then(([healthResp, listResp, densityResp, feedResp, wmsResp]) => {
+        setHealth(healthResp);
+        setVolcanoList(listResp);
+        setHazardsDensity(densityResp);
+        setGeohazardsFeed(feedResp);
+        setWmsLayers(wmsResp?.layers || []);
         setError("");
+        if (listResp?.data?.length > 0) {
+          const hasCurrent = listResp.data.some((v) => v.id === selectedId);
+          if (!hasCurrent) setSelectedId(listResp.data[0].id);
+        }
       })
       .catch((err) => {
-        if (!active) return;
-        setError(err.message);
+        if (err.name === "AbortError") return;
+        setError(err.message || "Gagal mengambil data dari server backend.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      active = false;
+    return () => controller.abort();
+  }, [reloadTick]);
+
+  // Load selected volcano history/pattern summary
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    const controller = new AbortController();
+    getVolcanoAnalytics(selectedId, controller.signal)
+      .then((resp) => {
+        setAnalytics(resp);
+      })
+      .catch((err) => {
+        if (err.name === "AbortError") return;
+        setAnalytics(null);
+      });
+    return () => controller.abort();
+  }, [selectedId, reloadTick]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }, []);
+
+  const handleToggleCvd = useCallback(() => {
+    setCvdMode((prev) => !prev);
+  }, []);
+
+  const handleChangeRadius = useCallback((nextRadius) => {
+    setRadiusKm(nextRadius);
+    saveStorage(RADIUS_KEY, nextRadius);
+  }, []);
+
+  const handleSelectVolcano = useCallback((id) => {
+    userPickedVolcanoRef.current = true;
+    setSelectedId(id);
+  }, []);
+
+  const handleChangeLocation = useCallback((loc) => {
+    setUserLocation(loc);
+    setLocationStatus("manual");
+  }, []);
+
+  const handleUseGps = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationStatus("denied");
+      return;
+    }
+    setLocationStatus("detecting");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        userPickedVolcanoRef.current = false;
+        setUserLocation({
+          id: "gps",
+          label: "Lokasi GPS Anda",
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+        setLocationStatus("granted");
+      },
+      () => {
+        setLocationStatus((prev) => (prev === "manual" ? "manual" : "denied"));
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+    );
+  }, []);
+
+  // Automatically request geolocation on initial load
+  useEffect(() => {
+    handleUseGps();
+  }, [handleUseGps]);
+
+  // Automatically select nearest volcano when GPS is granted
+  useEffect(() => {
+    if (
+      locationStatus !== "granted" ||
+      userPickedVolcanoRef.current ||
+      !volcanoList?.data?.length
+    ) {
+      return;
+    }
+    let nearest = null;
+    let minDist = Infinity;
+    volcanoList.data.forEach((v) => {
+      const dist = haversineKm(userLocation.lat, userLocation.lng, v.lat, v.lon);
+      if (dist !== null && dist < minDist) {
+        minDist = dist;
+        nearest = v;
+      }
+    });
+    if (nearest) {
+      setSelectedId(nearest.id);
+    }
+  }, [userLocation, locationStatus, volcanoList]);
+
+  const handleOpenPetaType = useCallback((hazardType = "semua") => {
+    setMapFilter(hazardType);
+    setShowNotifikasi(false);
+    setActiveTab("peta");
+  }, []);
+
+  const handleOpenDiskusiFromMap = useCallback((volcanoId) => {
+    const channelMap = { MER: "merapi", LEW: "lewotobi", SMR: "semeru" };
+    if (channelMap[volcanoId]) setActiveChannel(channelMap[volcanoId]);
+    setShowNotifikasi(false);
+    setActiveTab("diskusi");
+  }, []);
+
+  const handleRefresh = useCallback(() => {
+    setReloadTick((t) => t + 1);
+  }, []);
+
+  // Periodic background refresh every 5 minutes for early warning polling
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setReloadTick((t) => t + 1);
+    }, 300000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleChangeAlertPrefs = useCallback((nextPrefs) => {
+    setAlertPrefs(nextPrefs);
+    saveStorage(ALERT_PREFS_KEY, nextPrefs);
+  }, []);
+
+  const handleAddSavedLocation = useCallback(({ nickname, city }) => {
+    if (!city) return;
+    const shortCity = city.label.split(",")[0].trim();
+    const cleanNick = String(nickname || "").trim();
+    const label = cleanNick ? `${cleanNick} (${shortCity})` : city.label;
+    const entry = {
+      id: `loc-${Date.now()}`,
+      label,
+      lat: city.lat,
+      lng: city.lng,
     };
-  }, [selectedId]);
+    setSavedLocations((prev) => {
+      const deduped = prev.filter(
+        (item) =>
+          item.label.toLowerCase() !== label.toLowerCase() &&
+          (Math.abs(item.lat - city.lat) > 0.01 ||
+            Math.abs(item.lng - city.lng) > 0.01)
+      );
+      const next = [entry, ...deduped].slice(0, 5);
+      saveStorage(SAVED_LOCATIONS_KEY, next);
+      return next;
+    });
+    setUserLocation(entry);
+    setLocationStatus("manual");
+  }, []);
+
+  const handleRemoveSavedLocation = useCallback((id) => {
+    setSavedLocations((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      saveStorage(SAVED_LOCATIONS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const activeWarnings = useMemo(
+    () =>
+      evaluateEarlyWarnings({
+        volcanoes: volcanoList?.data || [],
+        geohazards: geohazardsFeed?.data || null,
+        userLocation,
+        savedLocations,
+        radiusKm,
+        prefs: alertPrefs,
+        simulatedAlert,
+      }),
+    [
+      volcanoList,
+      geohazardsFeed,
+      userLocation,
+      savedLocations,
+      radiusKm,
+      alertPrefs,
+      simulatedAlert,
+    ]
+  );
+
+  const visibleBannerAlert = useMemo(
+    () =>
+      activeWarnings.find((w) => !dismissedAlertIds.includes(w.id)) || null,
+    [activeWarnings, dismissedAlertIds]
+  );
+
+  const handleTriggerSimulation = useCallback(
+    (scenario) => {
+      setDismissedAlertIds((prev) => prev.filter((id) => id !== scenario.id));
+      setSimulatedAlert(scenario);
+      if (alertPrefs?.sound) {
+        playAlertTone(scenario.severity);
+      }
+      sendBrowserNotification(scenario);
+    },
+    [alertPrefs]
+  );
+
+  const handleStopSimulation = useCallback(() => {
+    setSimulatedAlert(null);
+  }, []);
+
+  const handleBannerAction = useCallback(
+    (alert) => {
+      setShowNotifikasi(false);
+      if (alert?.actionTarget?.volcanoId) {
+        handleSelectVolcano(alert.actionTarget.volcanoId);
+      }
+      if (alert?.actionTarget?.tab === "peta") {
+        setMapFilter(alert.actionTarget.filter || "semua");
+        setActiveTab("peta");
+        return;
+      }
+      if (alert?.actionTarget?.tab === "panduan") {
+        setActiveTab("panduan");
+        return;
+      }
+      setActiveTab("peta");
+    },
+    [handleSelectVolcano]
+  );
+
+  const handleDismissBanner = useCallback((alert) => {
+    if (!alert) return;
+    if (alert.isSimulation) {
+      setSimulatedAlert(null);
+      return;
+    }
+    setDismissedAlertIds((prev) =>
+      prev.includes(alert.id) ? prev : [...prev, alert.id]
+    );
+  }, []);
+
+  // Notify on newly detected real high-severity warnings after initial load
+  useEffect(() => {
+    if (!volcanoList?.data?.length) return;
+    const realWarnings = activeWarnings.filter((w) => !w.isSimulation);
+    if (notifiedIdsRef.current.size === 0) {
+      realWarnings.forEach((w) => notifiedIdsRef.current.add(w.id));
+      return;
+    }
+    const fresh = realWarnings.filter((w) => !notifiedIdsRef.current.has(w.id));
+    if (fresh.length > 0) {
+      fresh.forEach((w) => notifiedIdsRef.current.add(w.id));
+      if (alertPrefs?.sound) {
+        playAlertTone(fresh[0].severity);
+      }
+      sendBrowserNotification(fresh[0]);
+    }
+  }, [activeWarnings, volcanoList, alertPrefs]);
+
+  const handleSelectNavTab = useCallback((tabId) => {
+    setShowNotifikasi(false);
+    setActiveTab(tabId);
+  }, []);
+
+  const updatedAt = volcanoList?.updated_at || analytics?.updated_at;
+  const isStale = Boolean(volcanoList?.is_stale || analytics?.is_stale);
+  const mockMode = Boolean(health?.mock_mode);
+
+  const complianceProps = {
+    source: volcanoList?.source,
+    updatedAt,
+    isStale,
+    disclaimer: volcanoList?.disclaimer,
+    mockMode,
+    onRefresh: handleRefresh,
+  };
 
   return (
-    <main className="container">
-      <header>
-        <h1>Pola Gunung</h1>
-        <p>Dasbor analisis statistik deskriptif aktivitas gunung api berbasis data MAGMA Indonesia.</p>
-      </header>
-
-      <ComplianceBanner
-        source={volcanoList?.source}
-        updatedAt={volcanoList?.updated_at}
-        isStale={volcanoList?.is_stale}
-        disclaimer={volcanoList?.disclaimer}
-      />
-
-      {error && <p role="alert">Gagal memuat data: {error}</p>}
-      {loading && <p>Memuat data...</p>}
-
-      {!loading && volcanoList && (
+    <AppShell
+      activeTab={activeTab}
+      onSelectTab={handleSelectNavTab}
+      onOpenNotifikasi={() => setShowNotifikasi(true)}
+      activeWarningCount={activeWarnings.length}
+      earlyWarningBanner={
+        !showNotifikasi && visibleBannerAlert ? (
+          <EarlyWarningBanner
+            alert={visibleBannerAlert}
+            totalCount={activeWarnings.length}
+            onAction={handleBannerAction}
+            onOpenCenter={() => setShowNotifikasi(true)}
+            onDismiss={handleDismissBanner}
+          />
+        ) : null
+      }
+      showBrandHeader={!showNotifikasi && activeTab === "beranda"}
+    >
+      {showNotifikasi ? (
+        <NotifikasiView
+          volcanoes={volcanoList?.data || []}
+          geohazards={geohazardsFeed?.data || null}
+          userLocation={userLocation}
+          radiusKm={radiusKm}
+          alertPrefs={alertPrefs}
+          onChangeAlertPrefs={handleChangeAlertPrefs}
+          activeWarnings={activeWarnings}
+          simulatedAlert={simulatedAlert}
+          onTriggerSimulation={handleTriggerSimulation}
+          onStopSimulation={handleStopSimulation}
+          onBack={() => setShowNotifikasi(false)}
+          onSelectVolcanoAndOpen={(id) => {
+            handleSelectVolcano(id);
+            setShowNotifikasi(false);
+            setActiveTab("peta");
+          }}
+          onOpenPetaFilter={(filter) => {
+            setShowNotifikasi(false);
+            handleOpenPetaType(filter);
+          }}
+        />
+      ) : (
         <>
-          <div>
-            <label htmlFor="volcano-select">Pilih Gunung Api: </label>
-            <select
-              id="volcano-select"
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-            >
-              {volcanoList.data.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} — {v.status_label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {loading && !volcanoList && <LoadingSkeleton />}
 
-          <div className="tabs">
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "citizen" ? "active" : ""}`}
-              onClick={() => setActiveTab("citizen")}
-            >
-              Ringkasan Warga
-            </button>
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "analyst" ? "active" : ""}`}
-              onClick={() => setActiveTab("analyst")}
-            >
-              Analitik Mendalam (BPBD &amp; Peneliti)
-            </button>
-          </div>
+          {!loading &&
+            error &&
+            activeTab !== "panduan" &&
+            activeTab !== "diskusi" &&
+            activeTab !== "menu" && (
+              <ErrorState
+                message={error}
+                onRetry={handleRefresh}
+                onOpenPanduan={() => setActiveTab("panduan")}
+              />
+            )}
 
-          {activeTab === "citizen" && analytics && (
-            <section className="card-grid">
-              <article className="card">
-                <h2>Status Resmi MAGMA</h2>
-                <p><strong>{analytics.official_status.name}</strong></p>
-                <p>{analytics.official_status.status_label}</p>
-                <small>Dilaporkan: {analytics.official_status.reported_at}</small>
-              </article>
-
-              <article className="card">
-                <h2>Ringkasan Pola Historis</h2>
-                <p>{analytics.citizen_summary.summary_text}</p>
-                <small>{analytics.stats_disclaimer}</small>
-              </article>
-            </section>
+          {(!loading || volcanoList) && !error && activeTab === "beranda" && (
+            <BerandaView
+              volcanoes={volcanoList?.data || []}
+              geohazards={geohazardsFeed?.data || null}
+              selectedId={selectedId}
+              onSelectVolcano={handleSelectVolcano}
+              analytics={analytics}
+              userLocation={userLocation}
+              locationStatus={locationStatus}
+              savedLocations={savedLocations}
+              onChangeLocation={handleChangeLocation}
+              onAddSavedLocation={handleAddSavedLocation}
+              onRemoveSavedLocation={handleRemoveSavedLocation}
+              onUseGps={handleUseGps}
+              radiusKm={radiusKm}
+              onChangeRadius={handleChangeRadius}
+              theme={theme}
+              complianceProps={complianceProps}
+              onOpenPeta={handleOpenPetaType}
+              onOpenPanduan={() => setActiveTab("panduan")}
+              onOpenDiskusi={handleOpenDiskusiFromMap}
+            />
           )}
 
-          {activeTab === "analyst" && analytics && (
-            <section>
-              <div className="card-grid">
-                <article className="card">
-                  <h3>Z-Score &amp; Persentil</h3>
-                  <p>Z-Score: {analytics.analytics.zscore_percentile.z_score}</p>
-                  <p>Persentil: {analytics.analytics.zscore_percentile.percentile}%</p>
-                  <p>Ukuran sampel (n): {analytics.analytics.zscore_percentile.sample_size}</p>
-                  <small>{analytics.stats_disclaimer}</small>
-                </article>
-                <article className="card">
-                  <h3>VONA &amp; Tinggi Kolom Abu</h3>
-                  <p>Rata-rata: {analytics.analytics.vona_distribution.mean_ash_height_m} m</p>
-                  <p>Ukuran sampel (n): {analytics.analytics.vona_distribution.sample_size}</p>
-                  <small>{analytics.stats_disclaimer}</small>
-                </article>
-              </div>
+          {(!loading || volcanoList) && !error && activeTab === "peta" && (
+            <PetaView
+              volcanoes={volcanoList?.data || []}
+              geohazards={geohazardsFeed?.data || null}
+              selectedId={selectedId}
+              onSelectVolcano={handleSelectVolcano}
+              hazardsDensity={hazardsDensity}
+              wmsLayers={wmsLayers}
+              initialFilter={mapFilter}
+              userLocation={userLocation}
+              locationStatus={locationStatus}
+              savedLocations={savedLocations}
+              onChangeLocation={handleChangeLocation}
+              onAddSavedLocation={handleAddSavedLocation}
+              onRemoveSavedLocation={handleRemoveSavedLocation}
+              onUseGps={handleUseGps}
+              theme={theme}
+              complianceProps={complianceProps}
+            />
+          )}
 
-              <div className="slot-box">
-                Slot Grafik Apache ECharts (Control Chart EWMA/CUSUM, Kaplan-Meier, Mawar Angin)
-              </div>
-              <div className="slot-box">
-                Slot Peta Kepadatan Leaflet + OpenStreetMap (Gempa Bumi, Tsunami &amp; Layer KRB Resmi)
-              </div>
-            </section>
+          {activeTab === "diskusi" && (
+            <DiskusiView
+              activeChannel={activeChannel}
+              onSelectChannel={setActiveChannel}
+            />
+          )}
+
+          {activeTab === "panduan" && (
+            <PanduanView onOpenPeta={handleOpenPetaType} />
+          )}
+
+          {activeTab === "menu" && (
+            <MenuView
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
+              cvdMode={cvdMode}
+              onToggleCvd={handleToggleCvd}
+              radiusKm={radiusKm}
+              onChangeRadius={handleChangeRadius}
+              userLocation={userLocation}
+              locationStatus={locationStatus}
+              savedLocations={savedLocations}
+              onChangeLocation={handleChangeLocation}
+              onAddSavedLocation={handleAddSavedLocation}
+              onRemoveSavedLocation={handleRemoveSavedLocation}
+              onUseGps={handleUseGps}
+              onOpenNotifikasi={() => setShowNotifikasi(true)}
+              onOpenSystemModal={() => setSystemModalOpen(true)}
+            />
           )}
         </>
       )}
-    </main>
+
+      <SystemComplianceModal
+        open={systemModalOpen}
+        onClose={() => setSystemModalOpen(false)}
+        mockMode={mockMode}
+        updatedAt={updatedAt}
+      />
+    </AppShell>
   );
 }
