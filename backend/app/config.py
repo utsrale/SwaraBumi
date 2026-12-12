@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     magma_secret_key: str = ""
     magma_cache_ttl_seconds: int = 300
     magma_stale_max_seconds: int = 3600
+    wms_tile_cache_ttl_seconds: int = 86400
     use_mock_data: bool = True
     database_url: str = "sqlite:///./data/pola_gunung.db"
     frontend_origin: str = "http://localhost:5173"

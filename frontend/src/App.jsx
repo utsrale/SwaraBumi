@@ -43,6 +43,7 @@ export default function App() {
       ? "detecting"
       : "denied"
   );
+  const [locationError, setLocationError] = useState("");
   const userPickedVolcanoRef = useRef(false);
   const [radiusKm, setRadiusKm] = useState(() => loadStorage(RADIUS_KEY, 100));
   const [savedLocations, setSavedLocations] = useState(() =>
@@ -159,29 +160,65 @@ export default function App() {
   const handleChangeLocation = useCallback((loc) => {
     setUserLocation(loc);
     setLocationStatus("manual");
+    setLocationError("");
   }, []);
 
   const handleUseGps = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocationStatus("denied");
+      setLocationStatus("unsupported");
+      setLocationError(
+        "Browser ini tidak mendukung GPS. Pilih kota pantauan secara manual."
+      );
+      return;
+    }
+    if (typeof window !== "undefined" && window.isSecureContext === false) {
+      setLocationStatus("unsupported");
+      setLocationError(
+        "GPS memerlukan koneksi HTTPS atau localhost. Pilih kota pantauan secara manual."
+      );
       return;
     }
     setLocationStatus("detecting");
+    setLocationError("");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         userPickedVolcanoRef.current = false;
+        const accuracyM =
+          typeof pos.coords.accuracy === "number"
+            ? Math.round(pos.coords.accuracy)
+            : null;
         setUserLocation({
           id: "gps",
           label: "Lokasi GPS Anda",
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
+          accuracyM,
         });
         setLocationStatus("granted");
+        setLocationError("");
       },
-      () => {
-        setLocationStatus((prev) => (prev === "manual" ? "manual" : "denied"));
+      (err) => {
+        const code = err?.code;
+        let nextStatus = "denied";
+        let message =
+          "Gagal mendeteksi lokasi GPS. Pilih kota pantauan secara manual.";
+        if (code === 1) {
+          nextStatus = "denied";
+          message =
+            "Izin GPS ditolak browser. Aktifkan izin lokasi di bilah alamat browser, atau pilih kota manual.";
+        } else if (code === 2) {
+          nextStatus = "unavailable";
+          message =
+            "Lokasi perangkat tidak tersedia. Pastikan layanan lokasi perangkat (Windows/HP) aktif, atau pilih kota manual.";
+        } else if (code === 3) {
+          nextStatus = "timeout";
+          message =
+            "Deteksi GPS melebihi batas waktu (10 detik). Coba lagi atau pilih kota manual.";
+        }
+        setLocationStatus((prev) => (prev === "manual" ? "manual" : nextStatus));
+        setLocationError(message);
       },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
     );
   }, []);
 
@@ -455,6 +492,7 @@ export default function App() {
               analytics={analytics}
               userLocation={userLocation}
               locationStatus={locationStatus}
+              locationError={locationError}
               savedLocations={savedLocations}
               onChangeLocation={handleChangeLocation}
               onAddSavedLocation={handleAddSavedLocation}
@@ -481,6 +519,7 @@ export default function App() {
               initialFilter={mapFilter}
               userLocation={userLocation}
               locationStatus={locationStatus}
+              locationError={locationError}
               savedLocations={savedLocations}
               onChangeLocation={handleChangeLocation}
               onAddSavedLocation={handleAddSavedLocation}
@@ -512,6 +551,7 @@ export default function App() {
               onChangeRadius={handleChangeRadius}
               userLocation={userLocation}
               locationStatus={locationStatus}
+              locationError={locationError}
               savedLocations={savedLocations}
               onChangeLocation={handleChangeLocation}
               onAddSavedLocation={handleAddSavedLocation}

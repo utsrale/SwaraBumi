@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet.heat";
+import { MapPin } from "lucide-react";
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import { WMS_PROXY_URL, getLocationAwareness } from "../services/api.js";
 import { PRESET_CITIES, formatDecimalId, haversineKm } from "../utils/geo.js";
@@ -29,6 +30,7 @@ export default function PetaView({
   initialFilter = "semua",
   userLocation,
   locationStatus,
+  locationError = "",
   onChangeLocation,
   onUseGps,
   theme,
@@ -51,6 +53,8 @@ export default function PetaView({
   const [locationInfo, setLocationInfo] = useState(null);
   const [locationLoading, setLocationLoading] = useState(false);
   const [selectedInspect, setSelectedInspect] = useState(null);
+  const [wmsTileError, setWmsTileError] = useState(false);
+  const [wmsLoadedAt, setWmsLoadedAt] = useState(null);
 
   const selectedVolcano = useMemo(
     () => (volcanoes || []).find((v) => v.id === selectedId) || volcanoes?.[0],
@@ -309,22 +313,45 @@ export default function PetaView({
   // Sync active official WMS pmbgi:* layer
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map) return undefined;
     if (wmsRef.current) {
       map.removeLayer(wmsRef.current);
       wmsRef.current = null;
     }
-    if (activeLayer) {
-      wmsRef.current = L.tileLayer
-        .wms(WMS_PROXY_URL, {
-          layers: activeLayer,
-          format: "image/png",
-          transparent: true,
-          opacity: 0.7,
-          attribution: "PVMBG WMS",
-        })
-        .addTo(map);
-    }
+    setWmsTileError(false);
+    setWmsLoadedAt(null);
+    if (!activeLayer) return undefined;
+
+    const layer = L.tileLayer
+      .wms(WMS_PROXY_URL, {
+        layers: activeLayer,
+        format: "image/png",
+        transparent: true,
+        opacity: 0.7,
+        attribution: "MAGMA Indonesia, PVMBG",
+      })
+      .addTo(map);
+
+    const handleTileLoad = () => {
+      setWmsTileError(false);
+      setWmsLoadedAt((prev) => prev || new Date().toISOString());
+    };
+    const handleTileError = () => {
+      setWmsTileError(true);
+    };
+
+    layer.on("tileload", handleTileLoad);
+    layer.on("tileerror", handleTileError);
+    wmsRef.current = layer;
+
+    return () => {
+      layer.off("tileload", handleTileLoad);
+      layer.off("tileerror", handleTileError);
+      if (wmsRef.current === layer) {
+        map.removeLayer(layer);
+        wmsRef.current = null;
+      }
+    };
   }, [activeLayer]);
 
   // Sync Leaflet.heat layer
@@ -432,8 +459,16 @@ export default function PetaView({
             className="w-full h-[380px] sm:h-[480px] lg:h-[65vh] lg:min-h-[480px] lg:max-h-[680px]"
           />
           <div className="pointer-events-none absolute left-3 top-3 z-[400] bg-[var(--surface)] border border-[var(--line)] rounded-full px-3 py-1.5 text-xs font-bold text-[var(--ink)]">
-            {activeLayerTitle}, data resmi PVMBG
+            {activeLayerTitle} · MAGMA Indonesia, PVMBG
           </div>
+          {wmsTileError && (
+            <div
+              role="status"
+              className="pointer-events-none absolute left-3 bottom-3 right-3 sm:right-auto sm:max-w-md z-[400] bg-[var(--gempa-bg)] border border-[var(--status-2)] rounded-[10px] px-3 py-2 text-xs font-semibold text-[var(--gempa-ink)]"
+            >
+              Sebagian tile layer resmi gagal dimuat atau sedang diperbarui; data kedaluwarsa tidak ditampilkan.
+            </div>
+          )}
         </div>
 
         {/* 2-Column Info Bar Below Map: Lokasi Saya (left) + Legenda (right) */}
@@ -445,20 +480,7 @@ export default function PetaView({
           >
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-[10px] bg-[var(--info-bg)] text-[var(--info-accent)] flex items-center justify-center shrink-0">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0C5.5 15.4 12 21 12 21z" />
-              <circle cx="12" cy="10" r="2.3" />
-            </svg>
+            <MapPin size={20} strokeWidth={1.9} aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -479,6 +501,22 @@ export default function PetaView({
             <div className="text-base font-extrabold text-[var(--ink)]">
               {userLocation.label}
             </div>
+            {userLocation.id === "gps" &&
+              typeof userLocation.lat === "number" &&
+              typeof userLocation.lng === "number" && (
+                <div className="text-xs font-semibold text-[var(--muted)]">
+                  Koordinat: {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
+                  {userLocation.accuracyM ? ` · ±${userLocation.accuracyM} m` : ""}
+                </div>
+              )}
+            {locationError && (
+              <p
+                role="status"
+                className="text-xs text-[var(--gempa-ink)] bg-[var(--gempa-bg)] border border-[var(--status-2)] rounded-[10px] px-2.5 py-1.5"
+              >
+                {locationError}
+              </p>
+            )}
             <div className="text-xs text-[var(--muted)] leading-relaxed">
               {locationLoading
                 ? "Memeriksa posisi terhadap zona bahaya PVMBG..."

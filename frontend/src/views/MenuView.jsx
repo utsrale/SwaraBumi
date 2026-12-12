@@ -1,23 +1,17 @@
 import React, { useState } from "react";
+import { ChevronLeft, ChevronRight as LucideChevronRight } from "lucide-react";
 import { PRESET_CITIES } from "../utils/geo.js";
 
 const RADIUS_OPTIONS = [50, 100, 250];
 
 function ChevronRight() {
   return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="var(--muted)"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+    <LucideChevronRight
+      size={18}
+      strokeWidth={2}
       aria-hidden="true"
-    >
-      <path d="m9 6 6 6-6 6" />
-    </svg>
+      className="text-[var(--muted)]"
+    />
   );
 }
 
@@ -30,6 +24,7 @@ export default function MenuView({
   onChangeRadius,
   userLocation,
   locationStatus,
+  locationError = "",
   onChangeLocation,
   onUseGps,
   onOpenNotifikasi,
@@ -47,9 +42,7 @@ export default function MenuView({
             aria-label="Kembali ke Menu"
             className="w-10 h-10 rounded-full border border-[var(--line)] text-[var(--ink)] flex items-center justify-center shrink-0 hover:border-[var(--line-strong)]"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m15 6-6 6 6 6" />
-            </svg>
+            <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
           </button>
           <h1 className="text-2xl font-extrabold text-[var(--ink)]">
             Bahasa dan tampilan
@@ -104,9 +97,7 @@ export default function MenuView({
             aria-label="Kembali ke Menu"
             className="w-10 h-10 rounded-full border border-[var(--line)] text-[var(--ink)] flex items-center justify-center shrink-0 hover:border-[var(--line-strong)]"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m15 6-6 6 6 6" />
-            </svg>
+            <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
           </button>
           <h1 className="text-2xl font-extrabold text-[var(--ink)]">
             Radius sekitar saya
@@ -131,17 +122,35 @@ export default function MenuView({
 
         <section className="border-b border-[var(--line)] py-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-[var(--muted)]">
-              Lokasi saat ini: {userLocation.label}
-            </span>
+            <div className="min-w-0">
+              <span className="font-bold text-[var(--muted)]">
+                Lokasi saat ini: {userLocation.label}
+              </span>
+              {userLocation.id === "gps" &&
+                typeof userLocation.lat === "number" &&
+                typeof userLocation.lng === "number" && (
+                  <div className="text-xs text-[var(--muted)] mt-0.5">
+                    {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
+                    {userLocation.accuracyM ? ` · ±${userLocation.accuracyM} m` : ""}
+                  </div>
+                )}
+            </div>
             <button
               type="button"
               onClick={onUseGps}
-              className="font-bold text-[var(--accent-hover)]"
+              className="font-bold text-[var(--accent-hover)] shrink-0"
             >
               {locationStatus === "detecting" ? "Mendeteksi..." : "Gunakan GPS"}
             </button>
           </div>
+          {locationError && (
+            <p
+              role="status"
+              className="text-xs text-[var(--gempa-ink)] bg-[var(--gempa-bg)] border border-[var(--status-2)] rounded-[10px] px-3 py-2"
+            >
+              {locationError}
+            </p>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {PRESET_CITIES.map((city) => (
               <button

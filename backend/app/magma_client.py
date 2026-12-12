@@ -162,7 +162,7 @@ class MagmaClient:
         self._last_login_epoch: float = 0.0
         self._last_request_ts: float = 0.0
         self._cache: dict[str, CacheEntry] = {}
-        self._tile_cache: OrderedDict[tuple[Any, ...], bytes] = OrderedDict()
+        self._tile_cache: OrderedDict[tuple[Any, ...], CacheEntry] = OrderedDict()
         self._load_token_cache()
 
     def _load_token_cache(self) -> None:
@@ -522,7 +522,20 @@ class MagmaClient:
         )
         return self._wrap_response(data, now, False)
 
-    async def get_wms_tile(self, params: dict[str, Any]) -> bytes:
+    def get_wms_last_updated_iso(self) -> str | None:
+        """Return ISO UTC timestamp of the newest non-expired cached WMS tile."""
+        ttl = max(0, settings.wms_tile_cache_ttl_seconds)
+        if ttl <= 0 or not self._tile_cache:
+            return None
+        now_mono = time.monotonic()
+        latest: datetime | None = None
+        for entry in self._tile_cache.values():
+            if (now_mono - entry.monotonic_ts) < ttl:
+                if latest is None or entry.fetched_at > latest:
+                    latest = entry.fetched_at
+        return latest.isoformat() if latest is not None else None
+
+    async def get_wms_tile(self, params: dict[str, Any]) -> tuple[bytes, datetime, bool]:
         """Fetch and cache public GeoServer WMS PNG tile from MAGMA Geospatial API."""
         cache_key = (
             params["layers"],
@@ -533,10 +546,15 @@ class MagmaClient:
             params["version"],
             params.get("styles", ""),
         )
+        ttl = max(0, settings.wms_tile_cache_ttl_seconds)
+        now_mono = time.monotonic()
         cached = self._tile_cache.get(cache_key)
         if cached is not None:
-            self._tile_cache.move_to_end(cache_key)
-            return cached
+            if ttl > 0 and (now_mono - cached.monotonic_ts) < ttl:
+                self._tile_cache.move_to_end(cache_key)
+                return cached.data, cached.fetched_at, True
+            # Expired tile: evict immediately so stale tiles are never served if upstream fails.
+            self._tile_cache.pop(cache_key, None)
 
         wms_params = {
             "service": "WMS",
@@ -564,10 +582,16 @@ class MagmaClient:
             response.raise_for_status()
             tile_bytes = response.content
 
-        self._tile_cache[cache_key] = tile_bytes
-        if len(self._tile_cache) > _MAX_WMS_TILE_CACHE:
-            self._tile_cache.popitem(last=False)
-        return tile_bytes
+        entry = CacheEntry(
+            data=tile_bytes,
+            fetched_at=datetime.now(timezone.utc),
+            monotonic_ts=time.monotonic(),
+        )
+        if ttl > 0:
+            self._tile_cache[cache_key] = entry
+            if len(self._tile_cache) > _MAX_WMS_TILE_CACHE:
+                self._tile_cache.popitem(last=False)
+        return tile_bytes, entry.fetched_at, False
 
 
 def _parse_magma_datetime(value: str) -> datetime | None:

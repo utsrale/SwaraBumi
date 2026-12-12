@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { formatDecimalId } from "../utils/geo.js";
 import {
   SIMULATION_SCENARIOS,
@@ -71,19 +72,7 @@ export default function NotifikasiView({
           aria-label="Kembali"
           className="w-10 h-10 rounded-full border border-[var(--line)] text-[var(--ink)] flex items-center justify-center shrink-0 hover:border-[var(--line-strong)]"
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m15 6-6 6 6 6" />
-          </svg>
+          <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
         </button>
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)]">

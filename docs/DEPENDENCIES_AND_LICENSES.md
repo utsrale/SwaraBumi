@@ -2,7 +2,7 @@
 
 Sesuai **Ketentuan Teknis Bagian 10**, seluruh library, framework, dan komponen yang dipakai dalam aplikasi **SwaraBumi** wajib open source serta dicatat nama, versi, sumber, dan jenis lisensinya.
 
-> **Catatan:** Seluruh pustaka frontend dan backend yang digunakan telah diverifikasi menggunakan lisensi open source berstandar OSI (MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, SIL OFL-1.1, ODbL).
+> **Catatan:** Seluruh pustaka frontend dan backend yang digunakan telah diverifikasi menggunakan lisensi open source berstandar OSI (MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, SIL OFL-1.1, ODbL).
 
 ## Backend (Python)
 
@@ -26,6 +26,7 @@ Sesuai **Ketentuan Teknis Bagian 10**, seluruh library, framework, dan komponen 
 | Nama | Versi | Sumber | Jenis Lisensi | Kegunaan |
 | :--- | :--- | :--- | :--- | :--- |
 | React & ReactDOM | ^18.3.1 | https://github.com/facebook/react | MIT | UI library frontend |
+| lucide-react | ^1.91.0 | https://github.com/lucide-icons/lucide | ISC | Ikon antarmuka dan navigasi |
 | Vite | ^5.4.11 | https://github.com/vitejs/vite | MIT | Build tool & dev server |
 | @vitejs/plugin-react | ^4.3.3 | https://github.com/vitejs/vite-plugin-react | MIT | Plugin React untuk Vite |
 | Tailwind CSS | ^4.1.11 | https://github.com/tailwindlabs/tailwindcss | MIT | Framework utilitas CSS |

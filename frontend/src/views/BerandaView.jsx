@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+} from "lucide-react";
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import EChartBox from "../components/EChartBox.jsx";
+import { HazardIcon, HazardIconTile } from "../components/HazardIcons.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { EmptyState } from "../components/StateViews.jsx";
 import {
@@ -18,13 +27,12 @@ import {
 import { buildHazardTimeline } from "../utils/timeline.js";
 
 const RADIUS_OPTIONS = [50, 100, 250];
-const HAZARD_FILTERS = [
-  { id: "semua", label: "Semua" },
-  { id: "gunung_api", label: "Gunung api" },
-  { id: "gempa_bumi", label: "Gempa bumi" },
-  { id: "tsunami", label: "Tsunami" },
-  { id: "gerakan_tanah", label: "Gerakan tanah" },
-];
+const HAZARD_FILTER_LABELS = {
+  gunung_api: "Gunung api",
+  gempa_bumi: "Gempa bumi",
+  tsunami: "Tsunami",
+  gerakan_tanah: "Gerakan tanah",
+};
 
 function BackHeader({ title, subtitle, onBack }) {
   return (
@@ -35,19 +43,7 @@ function BackHeader({ title, subtitle, onBack }) {
         aria-label="Kembali ke Beranda"
         className="w-10 h-10 rounded-full border border-[var(--line)] text-[var(--ink)] flex items-center justify-center shrink-0 hover:border-[var(--line-strong)]"
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m15 6-6 6 6 6" />
-        </svg>
+        <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
       </button>
       <div className="min-w-0">
         <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)] truncate">
@@ -61,89 +57,6 @@ function BackHeader({ title, subtitle, onBack }) {
   );
 }
 
-function VolcanoIconTile() {
-  return (
-    <div className="w-11 h-11 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M3 20 9.5 8h5L21 20z" />
-        <path d="M9.5 8 8 4.5M12 7V3.5M14.5 8 16 4.5" />
-      </svg>
-    </div>
-  );
-}
-
-function QuakeIconTile() {
-  return (
-    <div className="w-11 h-11 rounded-[10px] bg-[var(--gempa-bg)] text-[var(--gempa-ink)] flex items-center justify-center shrink-0">
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M2.5 12h4l2-6 3.5 12 2.5-9 1.5 3h5.5" />
-      </svg>
-    </div>
-  );
-}
-
-function TsunamiIconTile() {
-  return (
-    <div className="w-11 h-11 rounded-[10px] bg-[var(--tsunami-bg)] text-[var(--tsunami-ink)] flex items-center justify-center shrink-0">
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M2.5 11c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-1 3-1.5" />
-        <path d="M2.5 17c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-1 3-1.5" />
-      </svg>
-    </div>
-  );
-}
-
-function LandslideIconTile() {
-  return (
-    <div className="w-11 h-11 rounded-[10px] bg-[var(--longsor-bg)] text-[var(--longsor-ink)] flex items-center justify-center shrink-0">
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M3 7l18 11" />
-        <path d="M3 20h18" />
-      </svg>
-    </div>
-  );
-}
-
 export default function BerandaView({
   volcanoes,
   geohazards,
@@ -152,6 +65,7 @@ export default function BerandaView({
   analytics,
   userLocation,
   locationStatus,
+  locationError = "",
   savedLocations = [],
   onChangeLocation,
   onAddSavedLocation,
@@ -275,6 +189,75 @@ export default function BerandaView({
       scope,
     ]
   );
+
+  const totalTimelineItems = useMemo(
+    () => timelineGroups.reduce((acc, g) => acc + g.items.length, 0),
+    [timelineGroups]
+  );
+
+  const hazardSummary = useMemo(() => {
+    const siagaAwasCount = sortedVolcanoes.filter(
+      (v) => (v.level || 0) >= 3
+    ).length;
+    const waspadaCount = sortedVolcanoes.filter(
+      (v) => (v.level || 0) === 2
+    ).length;
+    const volcanoValue =
+      siagaAwasCount > 0
+        ? `${siagaAwasCount} Siaga/Awas`
+        : waspadaCount > 0
+          ? `${waspadaCount} Waspada`
+          : sortedVolcanoes.length > 0
+            ? `${sortedVolcanoes.length} Normal`
+            : "0 terpantau";
+    const volcanoSub =
+      siagaAwasCount > 0 || waspadaCount > 0
+        ? `${sortedVolcanoes.length} dipantau`
+        : "Pantauan resmi MAGMA";
+
+    const maxMag = enrichedEarthquakes.reduce((max, eq) => {
+      const m = Number(eq.magnitude);
+      return Number.isFinite(m) && (max === null || m > max) ? m : max;
+    }, null);
+
+    const activeTsunami = Number(tsunamiInfo?.active_warnings || 0);
+
+    return [
+      {
+        id: "gunung_api",
+        label: "Gunung api",
+        value: volcanoValue,
+        sublabel: volcanoSub,
+      },
+      {
+        id: "gempa_bumi",
+        label: "Gempa bumi",
+        value: `${enrichedEarthquakes.length} kejadian`,
+        sublabel:
+          maxMag != null
+            ? `Tertinggi M ${formatDecimalId(maxMag, 1)}`
+            : "Belum tercatat",
+      },
+      {
+        id: "tsunami",
+        label: "Tsunami",
+        value: activeTsunami > 0 ? `${activeTsunami} peringatan` : "Tidak ada",
+        sublabel:
+          activeTsunami > 0
+            ? "Ikuti arahan resmi"
+            : tsunamiInfo?.status_label || "Pantauan aman",
+      },
+      {
+        id: "gerakan_tanah",
+        label: "Gerakan tanah",
+        value: `${enrichedLandslides.length} kejadian`,
+        sublabel:
+          enrichedLandslides.length > 0
+            ? "Terpantau PVMBG"
+            : "Belum tercatat",
+      },
+    ];
+  }, [sortedVolcanoes, enrichedEarthquakes, tsunamiInfo, enrichedLandslides]);
 
   const chartColors = useMemo(() => {
     const read = (name, fallback) => {
@@ -713,19 +696,7 @@ export default function BerandaView({
             </span>
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-[16px] bg-white/20 flex items-center justify-center shrink-0">
-                <svg
-                  width="26"
-                  height="26"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#fff"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m5 12.5 4.5 4.5L19 7.5" />
-                </svg>
+                <Check size={26} strokeWidth={2.2} color="#fff" aria-hidden="true" />
               </div>
               <span className="text-xl font-extrabold leading-snug">
                 {tsunamiInfo.status_label}
@@ -737,21 +708,12 @@ export default function BerandaView({
           </section>
 
           <section className="rounded-[16px] bg-[var(--accent-soft)] p-4 flex gap-3 items-start text-[var(--ink)]">
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="var(--accent-hover)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <AlertTriangle
+              size={22}
+              strokeWidth={2}
               aria-hidden="true"
-              className="shrink-0 mt-0.5"
-            >
-              <path d="M12 3.5 2.5 20h19z" />
-              <path d="M12 10v4.5M12 17.5h.01" />
-            </svg>
+              className="shrink-0 mt-0.5 text-[var(--accent-hover)]"
+            />
             <p className="text-sm font-semibold leading-relaxed">
               {tsunamiInfo.guidance}
             </p>
@@ -798,19 +760,12 @@ export default function BerandaView({
                 Layer resmi PVMBG ditampilkan apa adanya
               </div>
             </div>
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="var(--muted)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <ChevronRight
+              size={20}
+              strokeWidth={2}
               aria-hidden="true"
-            >
-              <path d="m9 6 6 6-6 6" />
-            </svg>
+              className="text-[var(--muted)] shrink-0"
+            />
           </button>
 
           <ComplianceBanner {...complianceProps} />
@@ -898,18 +853,18 @@ export default function BerandaView({
           </p>
         </div>
 
-        {/* Nasional / Sekitar Saya Segmented Control + NERV-style + Watchlist Button */}
-        <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+        {/* Unified Nasional / Sekitar Saya + Single Location Chip */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto shrink-0">
           <div
             role="group"
             aria-label="Cakupan wilayah"
-            className="bg-[var(--surface-subtle)] rounded-[16px] p-1 flex gap-1 flex-1 md:w-[300px]"
+            className="bg-[var(--surface-subtle)] rounded-[14px] p-1 flex gap-1 flex-1 sm:flex-none sm:w-[230px]"
           >
             <button
               type="button"
               onClick={() => setScope("nasional")}
               aria-pressed={scope === "nasional"}
-              className={`flex-1 min-h-[44px] rounded-[10px] text-sm font-bold transition-colors ${
+              className={`flex-1 min-h-[40px] rounded-[10px] text-xs sm:text-sm font-bold transition-colors ${
                 scope === "nasional"
                   ? "bg-[var(--ink)] text-[var(--surface)]"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -921,7 +876,7 @@ export default function BerandaView({
               type="button"
               onClick={() => setScope("sekitar")}
               aria-pressed={scope === "sekitar"}
-              className={`flex-1 min-h-[44px] rounded-[10px] text-sm font-bold transition-colors ${
+              className={`flex-1 min-h-[40px] rounded-[10px] text-xs sm:text-sm font-bold transition-colors ${
                 scope === "sekitar"
                   ? "bg-[var(--ink)] text-[var(--surface)]"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -934,107 +889,78 @@ export default function BerandaView({
           <button
             type="button"
             onClick={() => setShowLocDrawer((v) => !v)}
-            aria-label="Tambah atau kelola lokasi pantauan"
+            aria-label="Kelola lokasi pantauan dan radius"
             aria-expanded={showLocDrawer}
-            title="Tambah lokasi pantauan"
-            className="w-11 h-11 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] shrink-0 flex items-center justify-center transition-colors"
+            className={`min-h-[44px] px-3.5 rounded-[14px] border text-xs font-bold flex items-center gap-2 transition-colors max-w-full ${
+              showLocDrawer
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-hover)]"
+                : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]"
+            }`}
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <MapPin
+              size={15}
+              strokeWidth={2.2}
               aria-hidden="true"
-            >
-              {showLocDrawer ? (
-                <path d="M18 6 6 18M6 6l12 12" />
-              ) : (
-                <path d="M12 5v14M5 12h14" />
-              )}
-            </svg>
+              className="shrink-0 text-[var(--info-accent)]"
+            />
+            <span className="truncate">
+              {locationStatus === "detecting"
+                ? "Mendeteksi GPS..."
+                : userLocation.label.split(",")[0]}
+            </span>
+            <span className="text-[var(--muted)] font-semibold shrink-0">
+              · {radiusKm} km
+            </span>
+            <ChevronDown
+              size={15}
+              strokeWidth={2}
+              aria-hidden="true"
+              className={`shrink-0 text-[var(--muted)] transition-transform ${
+                showLocDrawer ? "rotate-180" : ""
+              }`}
+            />
           </button>
         </div>
       </div>
 
-      {/* Radius & GPS Bar when Sekitar saya is selected */}
-      {scope === "sekitar" && (
-        <div className="border-y border-[var(--line)] py-2.5 space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 font-semibold text-[var(--ink)] min-w-0 truncate">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="var(--info-accent)"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="shrink-0"
-              >
-                <path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0C5.5 15.4 12 21 12 21z" />
-                <circle cx="12" cy="10" r="2.3" />
-              </svg>
-              <span className="truncate">
-                Radius {radiusKm} km,{" "}
-                {locationStatus === "detecting"
-                  ? "Mendeteksi GPS..."
-                  : userLocation.label.split(",")[0]}
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowLocDrawer((v) => !v)}
-              className="font-bold text-[var(--accent-hover)] shrink-0 min-h-[32px] px-1"
-            >
-              {showLocDrawer ? "Tutup" : "Ubah"}
-            </button>
-          </div>
-
-          {savedLocations.length > 0 && (
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pt-1">
+      {/* Quick Saved Locations Strip when Sekitar saya is active */}
+      {scope === "sekitar" && savedLocations.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={onUseGps}
+            className={`flex-none px-3 py-1.5 min-h-[34px] rounded-full border text-xs font-semibold whitespace-nowrap ${
+              userLocation.id === "gps"
+                ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--surface)]"
+                : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--muted)]"
+            }`}
+          >
+            GPS Saya
+          </button>
+          {savedLocations.map((loc) => {
+            const active = userLocation.label === loc.label;
+            return (
               <button
+                key={loc.id}
                 type="button"
-                onClick={onUseGps}
+                onClick={() => onChangeLocation(loc)}
                 className={`flex-none px-3 py-1.5 min-h-[34px] rounded-full border text-xs font-semibold whitespace-nowrap ${
-                  userLocation.id === "gps"
-                    ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--surface)]"
+                  active
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-hover)] font-bold"
                     : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--muted)]"
                 }`}
               >
-                GPS Saya
+                {loc.label}
               </button>
-              {savedLocations.map((loc) => {
-                const active = userLocation.label === loc.label;
-                return (
-                  <button
-                    key={loc.id}
-                    type="button"
-                    onClick={() => onChangeLocation(loc)}
-                    className={`flex-none px-3 py-1.5 min-h-[34px] rounded-full border text-xs font-semibold whitespace-nowrap ${
-                      active
-                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-hover)] font-bold"
-                        : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--muted)]"
-                    }`}
-                  >
-                    {loc.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+            );
+          })}
         </div>
       )}
 
       {showLocDrawer && (
         <section
           aria-label="Kelola lokasi pantauan dan radius"
-          className="border-y border-[var(--line)] py-4 space-y-4"
+          className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
@@ -1043,6 +969,14 @@ export default function BerandaView({
               </span>
               <div className="text-xs text-[var(--muted)] mt-0.5">
                 Posisi aktif: <strong className="text-[var(--ink)]">{userLocation.label}</strong>
+                {userLocation.id === "gps" &&
+                  typeof userLocation.lat === "number" &&
+                  typeof userLocation.lng === "number" && (
+                    <span className="ml-1">
+                      ({userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
+                      {userLocation.accuracyM ? ` · ±${userLocation.accuracyM} m` : ""})
+                    </span>
+                  )}
               </div>
             </div>
             <button
@@ -1054,9 +988,9 @@ export default function BerandaView({
             </button>
           </div>
 
-          {locationStatus === "denied" && (
-            <p className="text-xs text-[var(--muted)]">
-              Izin GPS tidak aktif. Pilih atau simpan lokasi keluarga/kota pantauan di bawah ini.
+          {locationError && (
+            <p role="status" className="text-xs text-[var(--gempa-ink)] bg-[var(--gempa-bg)] border border-[var(--status-2)] rounded-[10px] px-3 py-2">
+              {locationError}
             </p>
           )}
 
@@ -1203,39 +1137,248 @@ export default function BerandaView({
         </section>
       )}
 
-      {/* Responsive 2-Column Main Grid on Desktop/Tablet (8:4 Editorial) */}
+      {/* 4 Interactive Hazard Summary Cards */}
+      <section aria-label="Ringkasan 4 bahaya geologi">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {hazardSummary.map((card) => {
+            const active = hazardFilter === card.id;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  setHazardFilter((prev) => (prev === card.id ? "semua" : card.id))
+                }
+                className={`text-left rounded-[16px] border p-3.5 flex items-start gap-3 transition-colors min-w-0 ${
+                  active
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-1 ring-[var(--accent)]"
+                    : "border-[var(--line)] bg-[var(--surface)] hover:border-[var(--line-strong)]"
+                }`}
+              >
+                <HazardIconTile type={card.id} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-[var(--muted)] truncate">
+                    {card.label}
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug truncate mt-0.5">
+                    {card.value}
+                  </div>
+                  <div className="text-xs text-[var(--muted)] truncate mt-0.5">
+                    {card.sublabel}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Responsive 2-Column Main Grid: Main Timeline First on Mobile, 8:4 on Desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Right Column on Desktop: Posisi Aktif + Legenda + Atribusi */}
-        <div className="lg:col-span-4 lg:order-2 space-y-4 lg:sticky lg:top-20">
-          {/* Posisi Anda & Pintas Peta KRB */}
-          <section
-            aria-label="Posisi Anda dan Peta KRB"
-            className="border-y border-[var(--line)] py-4 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                  Posisi aktif ({1 + savedLocations.length} lokasi dipantau)
-                </div>
-                <div className="text-base font-extrabold text-[var(--ink)] truncate mt-0.5">
-                  {locationStatus === "detecting"
-                    ? "Mendeteksi lokasi GPS..."
-                    : userLocation.label}
-                </div>
-              </div>
+        {/* Left/Main Column: Timeline Header + Vertical Timeline */}
+        <div className="lg:col-span-8 space-y-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--ink)]">
+                Linimasa kejadian
+              </h2>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] tabular-nums">
+                {totalTimelineItems}
+              </span>
+            </div>
+            {hazardFilter !== "semua" && (
               <button
                 type="button"
-                onClick={() => setShowLocDrawer((v) => !v)}
-                className="text-xs font-bold text-[var(--accent-hover)] min-h-[32px] px-1 shrink-0"
+                onClick={() => setHazardFilter("semua")}
+                className="px-3 py-1 min-h-[32px] rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent-hover)]"
               >
-                {showLocDrawer ? "Tutup" : "Ubah"}
+                {HAZARD_FILTER_LABELS[hazardFilter]} · Tampilkan semua
               </button>
+            )}
+          </div>
+
+          {/* Chronological 4-Hazard Vertical Timeline */}
+          <section aria-label="Linimasa kejadian geologi" className="space-y-4">
+            {timelineGroups.length === 0 ? (
+              <EmptyState
+                title="Belum ada kejadian pada filter ini"
+                description={`Tidak ada kejadian tercatat dalam radius ${radiusKm} km untuk kategori yang dipilih.`}
+              />
+            ) : (
+              timelineGroups.map((group) => (
+                <div key={group.dateGroup} className="space-y-1">
+                  <div className="flex items-center gap-2 py-1.5">
+                    <div className="w-12 shrink-0" />
+                    <div className="w-9 shrink-0 flex justify-center">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] whitespace-nowrap">
+                        {group.dateGroup}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    {group.items.map((item, idx) => {
+                      const isLast = idx === group.items.length - 1;
+                      const nodeTone = !item.prominent
+                        ? "bg-[var(--surface)] text-[var(--muted)] border-[var(--line-strong)]"
+                        : item.hazardType === "gunung_api"
+                          ? item.level >= 4
+                            ? "bg-[var(--status-4)] text-white border-[var(--status-4)]"
+                            : "bg-[var(--status-3)] text-white border-[var(--status-3)]"
+                          : item.hazardType === "gempa_bumi"
+                            ? "bg-[var(--status-2)] text-[var(--status-2-ink)] border-[var(--status-2)]"
+                            : item.hazardType === "tsunami"
+                              ? "bg-[var(--tsunami-hero)] text-white border-[var(--tsunami-hero)]"
+                              : "bg-[var(--status-3)] text-white border-[var(--status-3)]";
+
+                      const handleOpenItem = () => {
+                        if (item.hazardType === "gunung_api") {
+                          onSelectVolcano(item.raw.id);
+                          setSubview("gunung");
+                        } else if (item.hazardType === "gempa_bumi") {
+                          setSelectedQuake(item.raw);
+                          setSubview("gempa");
+                        } else if (item.hazardType === "tsunami") {
+                          setSubview("tsunami");
+                        } else if (item.hazardType === "gerakan_tanah") {
+                          setSelectedLandslide(item.raw);
+                          setSubview("longsor");
+                        }
+                      };
+
+                      return (
+                        <div key={item.id} className="flex items-stretch gap-2">
+                          {/* Time column */}
+                          <div
+                            className={`w-12 shrink-0 text-right pr-1 font-mono text-xs tabular-nums ${
+                              item.prominent
+                                ? "pt-3.5 font-bold text-[var(--ink)]"
+                                : "pt-2.5 font-medium text-[var(--muted)]"
+                            }`}
+                          >
+                            {item.timeLabel}
+                          </div>
+
+                          {/* Vertical rail + circular hazard node */}
+                          <div className="relative w-9 shrink-0 flex justify-center">
+                            <span
+                              aria-hidden="true"
+                              className={`absolute top-0 w-px bg-[var(--line-strong)] ${
+                                isLast ? "h-5" : "bottom-0"
+                              }`}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`relative z-10 rounded-full border flex items-center justify-center shrink-0 ${nodeTone} ${
+                                item.prominent
+                                  ? "w-8 h-8 mt-2.5"
+                                  : "w-6 h-6 mt-2"
+                              }`}
+                            >
+                              <HazardIcon
+                                type={item.hazardType}
+                                size={item.prominent ? 16 : 13}
+                                strokeWidth={1.9}
+                              />
+                            </span>
+                          </div>
+
+                          {/* Event row button */}
+                          <button
+                            type="button"
+                            onClick={handleOpenItem}
+                            className={`flex-1 min-w-0 text-left flex items-center justify-between gap-2 transition-colors active:opacity-75 ${
+                              item.prominent
+                                ? "py-2.5 px-3 my-1 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] hover:border-[var(--line-strong)]"
+                                : "py-2 px-1.5 min-h-[40px] hover:bg-[var(--surface-subtle)]/40 rounded-[8px]"
+                            }`}
+                          >
+                            {item.prominent ? (
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug">
+                                    {item.title}
+                                  </span>
+                                  {item.hazardType === "gunung_api" ? (
+                                    <StatusBadge
+                                      level={item.level}
+                                      label={item.metaLabel}
+                                    />
+                                  ) : (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
+                                        item.hazardType === "gempa_bumi"
+                                          ? "bg-[var(--gempa-bg)] text-[var(--gempa-ink)]"
+                                          : item.hazardType === "tsunami"
+                                            ? "bg-[var(--tsunami-bg)] text-[var(--tsunami-ink)]"
+                                            : "bg-[var(--longsor-bg)] text-[var(--longsor-ink)]"
+                                      }`}
+                                    >
+                                      {item.hazardType === "gempa_bumi"
+                                        ? `M ${formatDecimalId(item.raw?.magnitude, 1)}`
+                                        : item.hazardType === "tsunami"
+                                          ? "Peringatan"
+                                          : "Tinggi"}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs text-[var(--muted)] leading-snug">
+                                  {item.subtitle}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="min-w-0 flex items-baseline justify-between gap-2 flex-1">
+                                <span className="text-sm font-medium text-[var(--ink)] truncate">
+                                  {item.compactTitle}
+                                </span>
+                                <span className="text-xs text-[var(--muted)] shrink-0">
+                                  {item.metaLabel}
+                                </span>
+                              </div>
+                            )}
+
+                            <ChevronRight
+                              size={16}
+                              strokeWidth={2}
+                              aria-hidden="true"
+                              className="shrink-0 text-[var(--muted)]"
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
+            )}
+          </section>
+        </div>
+
+        {/* Right Sidebar on Desktop / Bottom Stack on Mobile */}
+        <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
+          {/* Card 1: Pantauan Terdekat & CTA Peta KRB */}
+          <section
+            aria-label="Pantauan terdekat dan Peta KRB"
+            className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3"
+          >
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Pantauan terdekat
+              </div>
+              <div className="text-base font-extrabold text-[var(--ink)] truncate">
+                {nearbyAlert
+                  ? `${nearbyAlert.name} · ${formatDecimalId(nearbyAlert.distanceKm, 0)} km`
+                  : locationStatus === "detecting"
+                    ? "Mendeteksi lokasi GPS..."
+                    : userLocation.label}
+              </div>
             </div>
 
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               {nearbyAlert
-                ? `Terdekat: ${nearbyAlert.name} (${formatDecimalId(nearbyAlert.distanceKm, 0)} km). Cek posisi koordinat Anda terhadap zona KRB resmi PVMBG.`
-                : `Pantauan aktif radius ${radiusKm} km. Buka peta untuk melihat 5 layer resmi PVMBG.`}
+                ? `${nearbyAlert.status_label} dari posisi ${userLocation.label.split(",")[0]}. Cek koordinat Anda terhadap zona KRB resmi PVMBG.`
+                : `Pantauan aktif radius ${radiusKm} km (${1 + savedLocations.length} lokasi). Buka peta untuk melihat 5 layer resmi PVMBG.`}
             </p>
 
             <button
@@ -1247,12 +1390,10 @@ export default function BerandaView({
             </button>
           </section>
 
-          <ComplianceBanner {...complianceProps} />
-
-          {/* Desktop Legend Section (hidden on mobile where it sits at bottom) */}
+          {/* Card 2: Legenda Level Status Gunung Api */}
           <section
             aria-label="Legenda level status gunung api"
-            className="hidden lg:block border-y border-[var(--line)] py-4 space-y-2.5"
+            className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3"
           >
             <div className="text-xs font-bold text-[var(--muted)]">
               Level status gunung api (resmi MAGMA)
@@ -1287,305 +1428,13 @@ export default function BerandaView({
             <button
               type="button"
               onClick={() => setSubview("daftar")}
-              className="w-full min-h-[44px] flex items-center justify-center text-sm font-bold text-[var(--accent-hover)]"
+              className="w-full min-h-[40px] rounded-[10px] border border-[var(--line)] hover:border-[var(--line-strong)] flex items-center justify-center text-xs sm:text-sm font-bold text-[var(--accent-hover)] transition-colors"
             >
               Lihat semua gunung api ({enrichedVolcanoes.length})
             </button>
           </section>
-        </div>
 
-        {/* Left Column on Desktop: Filters + Vertical Timeline */}
-        <div className="lg:col-span-8 lg:order-1 lg:border-r lg:border-[var(--line)] lg:pr-6 space-y-4 min-w-0">
-
-          {/* 5 Hazard Filter Pills */}
-          <div className="flex gap-2 overflow-x-auto no-scrollbar py-0.5">
-            {HAZARD_FILTERS.map((f) => {
-              const on = hazardFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setHazardFilter(f.id)}
-                  aria-pressed={on}
-                  className={`flex-none rounded-full px-4 py-2 min-h-[40px] border text-xs whitespace-nowrap transition-colors ${
-                    on
-                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-hover)] font-bold"
-                      : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--muted)] font-semibold hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-
-      {/* Chronological 4-Hazard Vertical Timeline (NERV-inspired) */}
-      <section aria-label="Linimasa kejadian geologi" className="space-y-4">
-        {timelineGroups.length === 0 ? (
-          <EmptyState
-            title="Belum ada kejadian pada filter ini"
-            description={`Tidak ada kejadian tercatat dalam radius ${radiusKm} km untuk kategori yang dipilih.`}
-          />
-        ) : (
-          timelineGroups.map((group) => (
-            <div key={group.dateGroup} className="space-y-1">
-              <div className="flex items-center gap-2 py-1.5">
-                <div className="w-12 shrink-0" />
-                <div className="w-9 shrink-0 flex justify-center">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] whitespace-nowrap">
-                    {group.dateGroup}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                {group.items.map((item, idx) => {
-                  const isLast = idx === group.items.length - 1;
-                  const nodeTone = !item.prominent
-                    ? "bg-[var(--surface)] text-[var(--muted)] border-[var(--line-strong)]"
-                    : item.hazardType === "gunung_api"
-                      ? item.level >= 4
-                        ? "bg-[var(--status-4)] text-white border-[var(--status-4)]"
-                        : "bg-[var(--status-3)] text-white border-[var(--status-3)]"
-                      : item.hazardType === "gempa_bumi"
-                        ? "bg-[var(--status-2)] text-[var(--status-2-ink)] border-[var(--status-2)]"
-                        : item.hazardType === "tsunami"
-                          ? "bg-[var(--tsunami-hero)] text-white border-[var(--tsunami-hero)]"
-                          : "bg-[var(--status-3)] text-white border-[var(--status-3)]";
-
-                  const handleOpenItem = () => {
-                    if (item.hazardType === "gunung_api") {
-                      onSelectVolcano(item.raw.id);
-                      setSubview("gunung");
-                    } else if (item.hazardType === "gempa_bumi") {
-                      setSelectedQuake(item.raw);
-                      setSubview("gempa");
-                    } else if (item.hazardType === "tsunami") {
-                      setSubview("tsunami");
-                    } else if (item.hazardType === "gerakan_tanah") {
-                      setSelectedLandslide(item.raw);
-                      setSubview("longsor");
-                    }
-                  };
-
-                  return (
-                    <div key={item.id} className="flex items-stretch gap-2">
-                      {/* Time column */}
-                      <div
-                        className={`w-12 shrink-0 text-right pr-1 font-mono text-xs tabular-nums ${
-                          item.prominent
-                            ? "pt-3.5 font-bold text-[var(--ink)]"
-                            : "pt-2.5 font-medium text-[var(--muted)]"
-                        }`}
-                      >
-                        {item.timeLabel}
-                      </div>
-
-                      {/* Vertical rail + circular hazard node */}
-                      <div className="relative w-9 shrink-0 flex justify-center">
-                        <span
-                          aria-hidden="true"
-                          className={`absolute top-0 w-px bg-[var(--line-strong)] ${
-                            isLast ? "h-5" : "bottom-0"
-                          }`}
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={`relative z-10 rounded-full border flex items-center justify-center shrink-0 ${nodeTone} ${
-                            item.prominent
-                              ? "w-8 h-8 mt-2"
-                              : "w-6 h-6 mt-2"
-                          }`}
-                        >
-                          {item.hazardType === "gunung_api" && (
-                            <svg
-                              width={item.prominent ? 16 : 12}
-                              height={item.prominent ? 16 : 12}
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M3 20 9.5 8h5L21 20z" />
-                            </svg>
-                          )}
-                          {item.hazardType === "gempa_bumi" && (
-                            <svg
-                              width={item.prominent ? 16 : 12}
-                              height={item.prominent ? 16 : 12}
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M2.5 12h4l2-6 3.5 12 2.5-9 1.5 3h5.5" />
-                            </svg>
-                          )}
-                          {item.hazardType === "tsunami" && (
-                            <svg
-                              width={item.prominent ? 16 : 12}
-                              height={item.prominent ? 16 : 12}
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M2.5 12c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2" />
-                              <path d="M2.5 17c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2" />
-                            </svg>
-                          )}
-                          {item.hazardType === "gerakan_tanah" && (
-                            <svg
-                              width={item.prominent ? 16 : 12}
-                              height={item.prominent ? 16 : 12}
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M3 7l18 11" />
-                              <path d="M3 20h18" />
-                            </svg>
-                          )}
-                        </span>
-                      </div>
-
-                      {/* Event row button */}
-                      <button
-                        type="button"
-                        onClick={handleOpenItem}
-                        className={`flex-1 min-w-0 text-left flex items-center justify-between gap-2 transition-colors active:opacity-75 ${
-                          item.prominent
-                            ? "py-3 px-2.5 my-0.5 border-y border-[var(--line)] bg-[var(--surface)]/70 hover:bg-[var(--surface)]"
-                            : "py-2 px-1.5 min-h-[40px] hover:bg-[var(--surface-subtle)]/40"
-                        }`}
-                      >
-                        {item.prominent ? (
-                          <div className="min-w-0 flex items-center gap-3 flex-1">
-                            <span
-                              className={`shrink-0 min-w-[44px] px-2 py-1 rounded-[10px] text-center text-sm font-extrabold tabular-nums tracking-tight ${
-                                item.hazardType === "gunung_api"
-                                  ? item.level >= 4
-                                    ? "bg-[var(--status-4)] text-white"
-                                    : "bg-[var(--status-3)] text-white"
-                                  : item.hazardType === "gempa_bumi"
-                                    ? "bg-[var(--status-2)] text-[var(--status-2-ink)]"
-                                    : item.hazardType === "tsunami"
-                                      ? "bg-[var(--tsunami-hero)] text-white"
-                                      : "bg-[var(--longsor-bg)] text-[var(--longsor-ink)]"
-                              }`}
-                            >
-                              {item.hazardType === "gunung_api"
-                                ? ["I", "II", "III", "IV"][item.level - 1] || "III"
-                                : item.hazardType === "gempa_bumi"
-                                  ? `M ${formatDecimalId(item.raw?.magnitude, 1)}`
-                                  : item.hazardType === "tsunami"
-                                    ? "TSN"
-                                    : "TINGGI"}
-                            </span>
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug">
-                                  {item.title}
-                                </span>
-                                {item.hazardType === "gunung_api" && (
-                                  <StatusBadge
-                                    level={item.level}
-                                    label={item.metaLabel}
-                                  />
-                                )}
-                              </div>
-                              <div className="text-xs text-[var(--muted)] leading-snug">
-                                {item.subtitle}
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="min-w-0 flex items-baseline justify-between gap-2 flex-1">
-                            <span className="text-sm font-medium text-[var(--ink)] truncate">
-                              {item.compactTitle}
-                            </span>
-                            <span className="text-xs text-[var(--muted)] shrink-0">
-                              {item.metaLabel}
-                            </span>
-                          </div>
-                        )}
-
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="var(--muted)"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                          className="shrink-0"
-                        >
-                          <path d="m9 6 6 6-6 6" />
-                        </svg>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </section>
-
-      {/* Mobile Legend Section (bottom on < lg) */}
-      <section
-        aria-label="Legenda level status gunung api mobile"
-        className="lg:hidden border-y border-[var(--line)] py-4 space-y-2.5"
-      >
-        <div className="text-xs font-bold text-[var(--muted)]">
-          Level status gunung api (resmi MAGMA)
-        </div>
-        <div className="grid grid-cols-4 gap-1.5 text-center">
-          <div className="space-y-1">
-            <div className="h-8 rounded-[10px] bg-[var(--status-1)] text-white text-lg font-extrabold flex items-center justify-center">
-              I
-            </div>
-            <span className="text-xs text-[var(--muted)] block">Normal</span>
-          </div>
-          <div className="space-y-1">
-            <div className="h-8 rounded-[10px] bg-[var(--status-2)] text-[var(--status-2-ink)] text-lg font-extrabold flex items-center justify-center">
-              II
-            </div>
-            <span className="text-xs text-[var(--muted)] block">Waspada</span>
-          </div>
-          <div className="space-y-1">
-            <div className="h-8 rounded-[10px] bg-[var(--status-3)] text-white text-lg font-extrabold flex items-center justify-center">
-              III
-            </div>
-            <span className="text-xs text-[var(--muted)] block">Siaga</span>
-          </div>
-          <div className="space-y-1">
-            <div className="h-8 rounded-[10px] bg-[var(--status-4)] text-white text-lg font-extrabold flex items-center justify-center">
-              IV
-            </div>
-            <span className="text-xs text-[var(--muted)] block">Awas</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setSubview("daftar")}
-          className="w-full min-h-[44px] flex items-center justify-center text-sm font-bold text-[var(--accent-hover)]"
-        >
-          Lihat semua gunung api ({enrichedVolcanoes.length})
-        </button>
-      </section>
+          <ComplianceBanner {...complianceProps} />
         </div>
       </div>
     </div>

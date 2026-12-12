@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { ChevronDown, ChevronRight, ChevronUp, Info } from "lucide-react";
 import { loadStorage, saveStorage } from "../utils/storage.js";
 
 const GUIDE_DATA = [
@@ -202,24 +203,21 @@ export default function PanduanView({ onOpenPeta }) {
                     {s.t}
                   </span>
                 </span>
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="var(--muted)"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="shrink-0"
-                >
-                  {isOpen ? (
-                    <path d="m6 15 6-6 6 6" />
-                  ) : (
-                    <path d="m6 9 6 6 6-6" />
-                  )}
-                </svg>
+                {isOpen ? (
+                  <ChevronUp
+                    size={20}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className="shrink-0 text-[var(--muted)]"
+                  />
+                ) : (
+                  <ChevronDown
+                    size={20}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className="shrink-0 text-[var(--muted)]"
+                  />
+                )}
               </button>
 
               {isOpen && (
@@ -244,19 +242,7 @@ export default function PanduanView({ onOpenPeta }) {
                       className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--accent-hover)] min-h-[40px]"
                     >
                       <span>{cur.linkLabel}</span>
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="m9 6 6 6-6 6" />
-                      </svg>
+                      <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -330,22 +316,12 @@ export default function PanduanView({ onOpenPeta }) {
       </section>
 
       <aside className="rounded-[10px] border border-[var(--info-border)] bg-[var(--info-bg)] px-3 py-2.5 flex gap-2.5 items-start text-xs leading-relaxed text-[var(--info-ink)]">
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
+        <Info
+          size={18}
+          strokeWidth={2}
           aria-hidden="true"
-          className="shrink-0 mt-0.5"
-        >
-          <circle cx="12" cy="12" r="11" fill="var(--info-accent)" />
-          <path
-            d="M12 10.8v6M12 7.4h.01"
-            stroke="#fff"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-            fill="none"
-          />
-        </svg>
+          className="shrink-0 mt-0.5 text-[var(--info-accent)]"
+        />
         <span>
           Isi panduan mengikuti acuan kesiapsiagaan BNPB dan PVMBG. Aplikasi ini bukan kanal peringatan resmi PVMBG.
         </span>

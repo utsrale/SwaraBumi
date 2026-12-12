@@ -5,6 +5,7 @@ Owner: Orang 1 (Backend & API Proxy).
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import re
 from typing import Any
 
@@ -44,6 +45,12 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET"],
     allow_headers=["*"],
+    expose_headers=[
+        "X-Data-Source",
+        "X-Tile-Updated-At",
+        "X-Tile-Cache",
+        "X-Tile-TTL-Seconds",
+    ],
 )
 
 
@@ -148,6 +155,8 @@ def list_official_wms_layers() -> dict[str, Any]:
         "source": settings.official_source,
         "disclaimer": settings.official_disclaimer,
         "wms_proxy_url": "/api/geohazard/wms",
+        "cache_ttl_seconds": settings.wms_tile_cache_ttl_seconds,
+        "tiles_updated_at": magma_client.get_wms_last_updated_iso(),
         "note": "Layer potensi/kerentanan resmi PVMBG ditampilkan apa adanya tanpa prediksi ulang.",
         "layers": get_wms_catalog(),
     }
@@ -182,7 +191,7 @@ async def proxy_geohazard_wms_tile(
         ) from exc
 
     try:
-        tile_bytes = await magma_client.get_wms_tile(
+        tile_bytes, fetched_at, from_cache = await magma_client.get_wms_tile(
             {
                 "layers": clean_layer,
                 "bbox": ",".join(parts),
@@ -198,8 +207,22 @@ async def proxy_geohazard_wms_tile(
             status_code=502,
             detail="Gagal mengambil tile WMS resmi PVMBG dari server MAGMA.",
         ) from exc
+    remaining = max(
+        0,
+        int(
+            settings.wms_tile_cache_ttl_seconds
+            - (datetime.now(timezone.utc) - fetched_at).total_seconds()
+        ),
+    )
+    browser_max_age = min(3600, remaining)
     return Response(
         content=tile_bytes,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={
+            "Cache-Control": f"public, max-age={browser_max_age}",
+            "X-Data-Source": settings.official_source,
+            "X-Tile-Updated-At": fetched_at.isoformat(),
+            "X-Tile-Cache": "HIT" if from_cache else "MISS",
+            "X-Tile-TTL-Seconds": str(settings.wms_tile_cache_ttl_seconds),
+        },
     )
