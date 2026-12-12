@@ -22,3 +22,40 @@ export function saveStorage(key, value) {
     return false;
   }
 }
+
+export function loadSessionCache(key, maxAgeMs = 300000) {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) {
+      return null;
+    }
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== "number" ||
+      Date.now() - parsed.savedAt > maxAgeMs
+    ) {
+      window.sessionStorage.removeItem(key);
+      return null;
+    }
+    return parsed.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSessionCache(key, data) {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) {
+      return false;
+    }
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ savedAt: Date.now(), data })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}

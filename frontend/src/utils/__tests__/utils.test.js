@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatDecimalId, formatWibTimestamp, haversineKm } from "../geo.js";
 import { validateChatMessage, CHAT_MAX_LENGTH } from "../chat.js";
-import { loadStorage, saveStorage } from "../storage.js";
+import {
+  loadSessionCache,
+  loadStorage,
+  saveSessionCache,
+  saveStorage,
+} from "../storage.js";
 import {
   describeActivityLevel,
   describeLevelGuidance,
@@ -262,5 +267,22 @@ describe("multi-location watchlist warnings", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0].matchedLocationLabel).toBe("Rumah Orang Tua (Lumajang)");
     expect(warnings[0].title).toContain("Rumah Orang Tua (Lumajang)");
+  });
+});
+
+describe("sessionStorage TTL cache", () => {
+  it("returns cached data within TTL and evicts when expired", () => {
+    const key = "swarabumi_test_session_cache";
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValue(1_000_000);
+
+    expect(saveSessionCache(key, { count: 69 })).toBe(true);
+    expect(loadSessionCache(key, 300_000)).toEqual({ count: 69 });
+
+    nowSpy.mockReturnValue(1_000_000 + 300_001);
+    expect(loadSessionCache(key, 300_000)).toBeNull();
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+
+    nowSpy.mockRestore();
   });
 });

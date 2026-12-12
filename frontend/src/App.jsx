@@ -24,13 +24,20 @@ import {
   playAlertTone,
   sendBrowserNotification,
 } from "./utils/earlyWarning.js";
-import { loadStorage, saveStorage } from "./utils/storage.js";
+import {
+  loadSessionCache,
+  loadStorage,
+  saveSessionCache,
+  saveStorage,
+} from "./utils/storage.js";
 
 const THEME_KEY = "swarabumi_theme_v1";
 const CVD_KEY = "swarabumi_cvd_v1";
 const RADIUS_KEY = "swarabumi_radius_km_v1";
 const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v1";
 const SAVED_LOCATIONS_KEY = "swarabumi_saved_locations_v1";
+const SESSION_FEED_KEY = "swarabumi_session_feed_v1";
+const SESSION_FEED_TTL_MS = 5 * 60 * 1000;
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("beranda");
@@ -58,15 +65,26 @@ export default function App() {
   const [activeChannel, setActiveChannel] = useState("merapi");
   const [systemModalOpen, setSystemModalOpen] = useState(false);
 
-  const [health, setHealth] = useState(null);
-  const [volcanoList, setVolcanoList] = useState(null);
+  const [initialCache] = useState(() =>
+    loadSessionCache(SESSION_FEED_KEY, SESSION_FEED_TTL_MS)
+  );
+  const [health, setHealth] = useState(() => initialCache?.health ?? null);
+  const [volcanoList, setVolcanoList] = useState(
+    () => initialCache?.volcanoList ?? null
+  );
   const [selectedId, setSelectedId] = useState("MER");
   const [analytics, setAnalytics] = useState(null);
-  const [hazardsDensity, setHazardsDensity] = useState(null);
-  const [geohazardsFeed, setGeohazardsFeed] = useState(null);
-  const [wmsLayers, setWmsLayers] = useState([]);
+  const [hazardsDensity, setHazardsDensity] = useState(
+    () => initialCache?.hazardsDensity ?? null
+  );
+  const [geohazardsFeed, setGeohazardsFeed] = useState(
+    () => initialCache?.geohazardsFeed ?? null
+  );
+  const [wmsLayers, setWmsLayers] = useState(
+    () => initialCache?.wmsLayers ?? []
+  );
   const [mapFilter, setMapFilter] = useState("semua");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCache?.volcanoList);
   const [error, setError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -106,7 +124,15 @@ export default function App() {
         setVolcanoList(listResp);
         setHazardsDensity(densityResp);
         setGeohazardsFeed(feedResp);
-        setWmsLayers(wmsResp?.layers || []);
+        const nextWmsLayers = wmsResp?.layers || [];
+        setWmsLayers(nextWmsLayers);
+        saveSessionCache(SESSION_FEED_KEY, {
+          health: healthResp,
+          volcanoList: listResp,
+          hazardsDensity: densityResp,
+          geohazardsFeed: feedResp,
+          wmsLayers: nextWmsLayers,
+        });
         setError("");
         if (listResp?.data?.length > 0) {
           const hasCurrent = listResp.data.some((v) => v.id === selectedId);
