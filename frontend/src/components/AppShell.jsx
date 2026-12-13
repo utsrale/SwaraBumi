@@ -5,7 +5,6 @@ import {
   Map as MapIcon,
   Menu,
   MessageSquare,
-  Mountain,
   ShieldCheck,
 } from "lucide-react";
 
@@ -53,9 +52,11 @@ export default function AppShell({
             onClick={() => onSelectTab("beranda")}
             className="flex items-center gap-2.5 text-left min-h-[40px]"
           >
-            <div className="w-8 h-8 rounded-[10px] bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center shrink-0">
-              <Mountain size={19} strokeWidth={2} aria-hidden="true" />
-            </div>
+            <img
+              src="/logo-swarabumi.png"
+              alt="Logo SwaraBumi"
+              className="w-8 h-8 rounded-full object-contain shrink-0 dark:invert"
+            />
             <span className="text-lg font-extrabold tracking-tight text-[var(--ink)]">
               SwaraBumi
             </span>
