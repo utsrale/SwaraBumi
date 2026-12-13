@@ -2,11 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapPin } from "lucide-react";
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
-import {
-  WMS_PROXY_URL,
-  getLocationAwareness,
-  getWmsLegendUrl,
-} from "../services/api.js";
+import { WMS_PROXY_URL, getLocationAwareness } from "../services/api.js";
 import { PRESET_CITIES, formatDecimalId, haversineKm } from "../utils/geo.js";
 
 const WMS_FOR_FILTER = {
@@ -65,17 +61,17 @@ const LAYER_LEGENDS = {
   "pmbgi:KRB_GA_2023_KSP": {
     title: "KRB Gunungapi (resmi PVMBG)",
     interpretation:
-      "Semakin mendekati merah/kawah (KRB III), potensi awan panas, guguran lava, dan gas beracun semakin tinggi.",
+      "Bidang penuh = zona aliran (lahar/awan panas); garis putus-putus = zona jatuhan (abu/lontaran batu). Semakin merah/mendekati kawah (KRB III), bahaya semakin tinggi.",
     items: [
-      { color: "#f5f536", label: "KRB I", desc: "Potensi lahar & hujan abu" },
-      { color: "#f472b6", label: "KRB II", desc: "Awan panas, lava & lontaran batu" },
-      { color: "#ef4444", label: "KRB III", desc: "Dekat kawah & gas beracun" },
+      { color: "#fef060", label: "KRB I", desc: "Potensi lahar & hujan abu/lontaran batu" },
+      { color: "#fbcfe8", label: "KRB II", desc: "Potensi awan panas, lava & lontaran batu pijar" },
+      { color: "#fb7185", label: "KRB III", desc: "Dekat kawah, sering terlanda awan panas & gas beracun" },
     ],
   },
   "pmbgi:ga_rek": {
     title: "Zona Rekomendasi (resmi PVMBG)",
     interpretation:
-      "Menunjukkan batas radius larangan aktivitas terkini yang direkomendasikan PVMBG (tampil pada gunung dengan geometri rekomendasi aktif).",
+      "Batas radius larangan aktivitas terkini yang direkomendasikan PVMBG (hanya tampil pada gunung dengan geometri radius aktif).",
     items: [
       {
         color: "#ef4444",
@@ -89,30 +85,35 @@ const LAYER_LEGENDS = {
     interpretation:
       "Klasifikasi potensi guncangan tanah: biru muda sangat ringan (< V MMI), hijau ringan, kuning sedang, dan magenta paling kuat (> VII MMI).",
     items: [
-      { color: "#22e5ff", label: "Sangat Rendah", desc: "Guncangan sangat ringan (< V MMI)" },
-      { color: "#38d843", label: "Rendah", desc: "Guncangan ringan (V–VI MMI)" },
-      { color: "#f5f536", label: "Menengah", desc: "Guncangan sedang (VII MMI)" },
-      { color: "#e856d5", label: "Tinggi", desc: "Guncangan kuat (> VII MMI)" },
+      { color: "#00ffff", label: "Sangat Rendah", desc: "Guncangan sangat ringan (< V MMI)" },
+      { color: "#00ff00", label: "Rendah", desc: "Guncangan ringan (V–VI MMI)" },
+      { color: "#ffff00", label: "Menengah", desc: "Guncangan sedang (VII MMI)" },
+      { color: "#ff00ff", label: "Tinggi", desc: "Guncangan kuat (> VII MMI)" },
     ],
   },
   "pmbgi:krb_tsunami_indonesia": {
     title: "KRB Tsunami (resmi PVMBG)",
     interpretation:
-      "Menunjukkan zona pesisir rawan landaan tsunami berdasarkan ketinggian gelombang/rendaman: biru/hijau rendah hingga merah tinggi.",
+      "Zona pesisir rawan landaan tsunami berdasarkan potensi tinggi gelombang/genangan dari rendah (biru) hingga tinggi (merah).",
     items: [
-      { color: "#3b82f6", label: "Rendah", desc: "Pesisir terdampak ringan" },
-      { color: "#f5f536", label: "Menengah", desc: "Pesisir rawan genangan" },
-      { color: "#ef4444", label: "Tinggi", desc: "Zona evakuasi prioritas" },
+      { color: "#00ffff", label: "Rendah", desc: "Pesisir terdampak ringan (< 1 m)" },
+      { color: "#ffff00", label: "Menengah", desc: "Pesisir rawan genangan (1–3 m)" },
+      { color: "#ef4444", label: "Tinggi", desc: "Zona evakuasi prioritas (> 3 m)" },
     ],
   },
   "pmbgi:peta_potensi_tsunami_indonesia": {
     title: "Potensi Tsunami (resmi PVMBG)",
+    swatchType: "line",
     interpretation:
-      "Memetakan segmen pantai Indonesia berdasarkan tingkat potensi tsunami (rendah, menengah, hingga tinggi).",
+      "Estimasi tinggi gelombang tsunami maksimum di garis pantai Indonesia (dalam satuan meter).",
     items: [
-      { color: "#3b82f6", label: "Rendah", desc: "Potensi genangan rendah" },
-      { color: "#f5f536", label: "Menengah", desc: "Potensi genangan menengah" },
-      { color: "#ef4444", label: "Tinggi", desc: "Potensi genangan tinggi" },
+      { color: "#00ffff", label: "0 – 0,5 m", desc: "Sangat rendah" },
+      { color: "#00ff00", label: "0,5 – 1 m", desc: "Rendah" },
+      { color: "#ffff00", label: "1 – 2 m", desc: "Menengah" },
+      { color: "#ff9900", label: "2 – 3 m", desc: "Menengah – tinggi" },
+      { color: "#ff1a1a", label: "3 – 10 m", desc: "Tinggi" },
+      { color: "#c41e1e", label: "10 – 20 m", desc: "Sangat tinggi" },
+      { color: "#4a3228", label: "> 20 m", desc: "Ekstrem" },
     ],
   },
 };
@@ -149,11 +150,6 @@ export default function PetaView({
   const [selectedInspect, setSelectedInspect] = useState(null);
   const [wmsTileError, setWmsTileError] = useState(false);
   const [wmsLoadedAt, setWmsLoadedAt] = useState(null);
-  const [legendImgError, setLegendImgError] = useState(false);
-
-  useEffect(() => {
-    setLegendImgError(false);
-  }, [activeLayer]);
 
   const layerCategory = getLayerCategory(activeLayer);
 
@@ -587,40 +583,36 @@ export default function PetaView({
           aria-label="Legenda dan lokasi saya"
           className="lg:col-span-4 rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 divide-y divide-[var(--line)]"
         >
-          {/* Section 1: Legend (Official PVMBG GetLegendGraphic + Interpretation) */}
+          {/* Section 1: Citizen-Friendly Legend Matched to Official PVMBG Colors */}
           <div className="pb-4 space-y-3">
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
                 {activeLegend.title}
               </div>
 
-              {!legendImgError ? (
-                <div className="rounded-[10px] bg-white p-2.5 border border-[var(--line)] overflow-x-auto">
-                  <img
-                    src={getWmsLegendUrl(activeLayer)}
-                    alt={`Legenda resmi ${activeLegend.title}`}
-                    onError={() => setLegendImgError(true)}
-                    className="max-w-full h-auto block"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  {activeLegend.items.map((item) => (
-                    <div key={item.label} className="flex items-start gap-2.5 text-xs">
+              <div className="space-y-1.5">
+                {activeLegend.items.map((item) => (
+                  <div key={item.label} className="flex items-start gap-2.5 text-xs">
+                    {activeLegend.swatchType === "line" ? (
                       <span
-                        className="w-3.5 h-3.5 rounded-[4px] border border-black/15 shrink-0 mt-0.5"
+                        className="w-4 h-1 rounded-full shrink-0 mt-1.5"
                         style={{ backgroundColor: item.color }}
                       />
-                      <div className="min-w-0">
-                        <span className="font-bold text-[var(--ink)]">{item.label}</span>
-                        <span className="text-[var(--muted)]"> — {item.desc}</span>
-                      </div>
+                    ) : (
+                      <span
+                        className="w-3.5 h-3.5 rounded-[4px] border border-black/20 shrink-0 mt-0.5"
+                        style={{ backgroundColor: item.color }}
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <span className="font-bold text-[var(--ink)]">{item.label}</span>
+                      <span className="text-[var(--muted)]"> — {item.desc}</span>
                     </div>
-                  ))}
-                </div>
-              )}
+                  </div>
+                ))}
+              </div>
 
-              <p className="text-xs text-[var(--muted)] leading-relaxed">
+              <p className="text-xs text-[var(--muted)] leading-relaxed pt-0.5">
                 {activeLegend.interpretation}
               </p>
             </div>
