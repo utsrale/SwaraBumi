@@ -5,10 +5,13 @@ Owner: Orang 1 (Backend & API Proxy).
 
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 import json
+import math
 from pathlib import Path
 import re
 import time
@@ -144,6 +147,28 @@ def parse_earthquake_coords(deskripsi: str | None) -> tuple[float, float] | None
     return (lat, lon)
 
 
+def _parse_retry_after_seconds(value: str | None) -> float | None:
+    """Parse HTTP Retry-After header (seconds or RFC 7231 HTTP-date) into delay seconds."""
+    if not value:
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+        return max(0.0, seconds) if math.isfinite(seconds) else None
+    except ValueError:
+        pass
+    try:
+        dt = parsedate_to_datetime(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        delay = (dt - datetime.now(timezone.utc)).total_seconds()
+        return max(0.0, delay)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 @dataclass
 class CacheEntry:
     """Cached payload paired with UTC fetch timestamp."""
@@ -160,10 +185,20 @@ class MagmaClient:
         self._bearer_token: str | None = None
         self._token_expired_at: datetime | None = None
         self._last_login_epoch: float = 0.0
+        self._next_login_allowed_epoch: float = 0.0
+        self._login_lock: asyncio.Lock | None = None
+        self._login_lock_loop: asyncio.AbstractEventLoop | None = None
         self._last_request_ts: float = 0.0
         self._cache: dict[str, CacheEntry] = {}
         self._tile_cache: OrderedDict[tuple[Any, ...], CacheEntry] = OrderedDict()
         self._load_token_cache()
+
+    def _get_login_lock(self) -> asyncio.Lock:
+        loop = asyncio.get_running_loop()
+        if self._login_lock is None or self._login_lock_loop is not loop:
+            self._login_lock = asyncio.Lock()
+            self._login_lock_loop = loop
+        return self._login_lock
 
     def _load_token_cache(self) -> None:
         if not TOKEN_CACHE_PATH.exists():
@@ -172,19 +207,29 @@ class MagmaClient:
             raw = json.loads(TOKEN_CACHE_PATH.read_text(encoding="utf-8"))
             self._bearer_token = raw.get("token")
             self._last_login_epoch = float(raw.get("acquired_at_epoch", 0.0))
+            raw_next = raw.get("next_login_allowed_epoch")
+            if raw_next is not None:
+                self._next_login_allowed_epoch = float(raw_next)
+            elif self._last_login_epoch > 0:
+                self._next_login_allowed_epoch = (
+                    self._last_login_epoch + MIN_LOGIN_INTERVAL_SECONDS
+                )
             exp_str = raw.get("expired_at")
             if exp_str:
                 self._token_expired_at = _parse_magma_datetime(exp_str)
         except (OSError, ValueError, TypeError):
             self._bearer_token = None
 
-    def _save_token_cache(self, token: str, expired_at: str | None) -> None:
+    def _save_token_cache(
+        self, token: str | None, expired_at: str | None
+    ) -> None:
         try:
             TOKEN_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "token": token,
                 "expired_at": expired_at,
                 "acquired_at_epoch": self._last_login_epoch,
+                "next_login_allowed_epoch": self._next_login_allowed_epoch,
             }
             TOKEN_CACHE_PATH.write_text(json.dumps(payload), encoding="utf-8")
         except OSError:
@@ -204,8 +249,19 @@ class MagmaClient:
         """Return True if cached data exceeded the freshness threshold."""
         return (time.monotonic() - entry.monotonic_ts) > settings.magma_stale_max_seconds
 
+    def _effective_next_login_epoch(self) -> float:
+        base_next = (
+            (self._last_login_epoch + MIN_LOGIN_INTERVAL_SECONDS)
+            if self._last_login_epoch > 0
+            else 0.0
+        )
+        return max(self._next_login_allowed_epoch, base_next)
+
     def _can_refresh_token(self) -> bool:
-        return (time.time() - self._last_login_epoch) >= MIN_LOGIN_INTERVAL_SECONDS
+        return time.time() >= self._effective_next_login_epoch()
+
+    def _seconds_until_next_login(self) -> int:
+        return max(1, math.ceil(self._effective_next_login_epoch() - time.time()))
 
     def _respect_poll_interval(self) -> None:
         elapsed = time.monotonic() - self._last_request_ts
@@ -218,41 +274,79 @@ class MagmaClient:
         if self._is_token_valid():
             return str(self._bearer_token)
 
-        if not self._can_refresh_token():
-            raise RuntimeError(
-                "Batas autentikasi MAGMA tercapai (maksimal 1x/jam)."
-            )
+        async with self._get_login_lock():
+            if self._is_token_valid():
+                return str(self._bearer_token)
 
-        if not settings.magma_app_id or not settings.magma_secret_key:
-            raise RuntimeError(
-                "MAGMA_APP_ID dan MAGMA_SECRET_KEY belum dikonfigurasi di .env."
-            )
+            if not self._can_refresh_token():
+                wait_seconds = self._seconds_until_next_login()
+                raise RuntimeError(
+                    f"Batas autentikasi MAGMA tercapai. Coba login kembali dalam {wait_seconds} detik."
+                )
 
-        base_url = settings.magma_api_base_url.rstrip("/") + "/"
-        async with httpx.AsyncClient(
-            base_url=base_url,
-            timeout=20.0,
-        ) as client:
-            response = await client.post(
-                "api/login/stakeholder",
-                params={
-                    "app_id": settings.magma_app_id,
-                    "secret_key": settings.magma_secret_key,
-                },
+            if not settings.magma_app_id or not settings.magma_secret_key:
+                raise RuntimeError(
+                    "MAGMA_APP_ID dan MAGMA_SECRET_KEY belum dikonfigurasi di .env."
+                )
+
+            attempt_epoch = time.time()
+            self._last_login_epoch = attempt_epoch
+            self._next_login_allowed_epoch = max(
+                self._next_login_allowed_epoch,
+                attempt_epoch + MIN_LOGIN_INTERVAL_SECONDS,
             )
-            response.raise_for_status()
+            expired_iso = (
+                self._token_expired_at.isoformat()
+                if self._token_expired_at is not None
+                else None
+            )
+            self._save_token_cache(self._bearer_token, expired_iso)
+
+            base_url = settings.magma_api_base_url.rstrip("/") + "/"
+            async with httpx.AsyncClient(
+                base_url=base_url,
+                timeout=20.0,
+            ) as client:
+                response = await client.post(
+                    "api/login/stakeholder",
+                    params={
+                        "app_id": settings.magma_app_id,
+                        "secret_key": settings.magma_secret_key,
+                    },
+                )
+
+            retry_after = _parse_retry_after_seconds(
+                response.headers.get("Retry-After")
+            )
+            if retry_after is not None:
+                self._next_login_allowed_epoch = max(
+                    self._next_login_allowed_epoch,
+                    time.time() + retry_after,
+                )
+
+            if response.status_code == 429:
+                self._save_token_cache(self._bearer_token, expired_iso)
+                wait_seconds = self._seconds_until_next_login()
+                raise RuntimeError(
+                    f"Batas autentikasi MAGMA tercapai (HTTP 429). Coba login kembali dalam {wait_seconds} detik."
+                )
+
+            if response.status_code >= 400:
+                self._save_token_cache(self._bearer_token, expired_iso)
+                response.raise_for_status()
+
             payload = response.json()
+            token = payload.get("token") or payload.get("access_token")
+            if not token:
+                raise RuntimeError("Respons login MAGMA tidak memuat token.")
 
-        token = payload.get("token") or payload.get("access_token")
-        if not token:
-            raise RuntimeError("Respons login MAGMA tidak memuat token.")
-
-        expired_at = payload.get("expired_at")
-        self._bearer_token = token
-        self._token_expired_at = _parse_magma_datetime(expired_at) if expired_at else None
-        self._last_login_epoch = time.time()
-        self._save_token_cache(token, expired_at)
-        return token
+            expired_at = payload.get("expired_at")
+            self._bearer_token = token
+            self._token_expired_at = (
+                _parse_magma_datetime(expired_at) if expired_at else None
+            )
+            self._save_token_cache(token, expired_at)
+            return token
 
     async def _get_v2(self, path: str, params: dict[str, Any] | None = None) -> Any:
         self._respect_poll_interval()

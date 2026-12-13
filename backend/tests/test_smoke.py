@@ -173,3 +173,119 @@ def test_wms_tile_cache_ttl_and_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(httpx.HTTPError):
         asyncio.run(client.get_wms_tile(params))
     assert fetch_calls[0] == 3
+
+
+def test_ensure_token_single_flight_and_reuse(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(magma_module, "TOKEN_CACHE_PATH", tmp_path / "token_cache.json")
+    monkeypatch.setattr(settings, "magma_app_id", "test_app")
+    monkeypatch.setattr(settings, "magma_secret_key", "test_secret")
+
+    login_calls = [0]
+
+    class _FakeLoginResponse:
+        status_code = 200
+        headers: dict[str, str] = {}
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, str]:
+            return {
+                "token": "tok-single-flight",
+                "expired_at": "2099-01-01 00:00:00",
+            }
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def post(self, url: str, params: dict) -> _FakeLoginResponse:
+            login_calls[0] += 1
+            await asyncio.sleep(0.02)
+            return _FakeLoginResponse()
+
+    monkeypatch.setattr(magma_module.httpx, "AsyncClient", _FakeAsyncClient)
+
+    client = MagmaClient()
+
+    async def _run_parallel() -> list[str]:
+        return await asyncio.gather(*(client.ensure_token() for _ in range(5)))
+
+    tokens = asyncio.run(_run_parallel())
+    assert tokens == ["tok-single-flight"] * 5
+    assert login_calls[0] == 1
+
+    # Subsequent call reuses cached token without hitting upstream login
+    assert asyncio.run(client.ensure_token()) == "tok-single-flight"
+    assert login_calls[0] == 1
+
+
+def test_ensure_token_respects_retry_after_429(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(magma_module, "TOKEN_CACHE_PATH", tmp_path / "token_cache.json")
+    monkeypatch.setattr(settings, "magma_app_id", "test_app")
+    monkeypatch.setattr(settings, "magma_secret_key", "test_secret")
+
+    fake_wall = [1_700_000_000.0]
+    monkeypatch.setattr(magma_module.time, "time", lambda: fake_wall[0])
+
+    login_calls = [0]
+    next_status = [429]
+
+    class _FakeLoginResponse:
+        def __init__(self, status: int) -> None:
+            self.status_code = status
+            self.headers = {"Retry-After": "4200"} if status == 429 else {}
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, str]:
+            return {
+                "token": "tok-after-backoff",
+                "expired_at": "2099-01-01 00:00:00",
+            }
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def post(self, url: str, params: dict) -> _FakeLoginResponse:
+            login_calls[0] += 1
+            return _FakeLoginResponse(next_status[0])
+
+    monkeypatch.setattr(magma_module.httpx, "AsyncClient", _FakeAsyncClient)
+
+    client = MagmaClient()
+
+    # 1. Upstream returns 429 with Retry-After: 4200
+    with pytest.raises(RuntimeError, match="4200 detik"):
+        asyncio.run(client.ensure_token())
+    assert login_calls[0] == 1
+
+    # 2. Immediate retry is blocked locally without hitting upstream
+    fake_wall[0] += 3600.0
+    with pytest.raises(RuntimeError, match="600 detik"):
+        asyncio.run(client.ensure_token())
+    assert login_calls[0] == 1
+
+    # 3. Once Retry-After window has elapsed, login is allowed again
+    fake_wall[0] += 600.0
+    next_status[0] = 200
+    assert asyncio.run(client.ensure_token()) == "tok-after-backoff"
+    assert login_calls[0] == 2
