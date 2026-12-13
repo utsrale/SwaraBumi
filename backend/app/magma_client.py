@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import json
 import math
+import os
 from pathlib import Path
 import re
 import time
@@ -23,8 +24,13 @@ from .config import settings
 
 MIN_LOGIN_INTERVAL_SECONDS = 3600  # Maksimal 1 permintaan login per jam
 MIN_POLL_INTERVAL_SECONDS = 3      # Larangan polling di bawah 3 detik
-TOKEN_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "token_cache.json"
-API_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "api_cache.json"
+_DATA_DIR = (
+    Path("/tmp/swarabumi_data")
+    if os.environ.get("VERCEL")
+    else Path(__file__).resolve().parent.parent / "data"
+)
+TOKEN_CACHE_PATH = _DATA_DIR / "token_cache.json"
+API_CACHE_PATH = _DATA_DIR / "api_cache.json"
 
 LEVEL_LABELS: dict[int, str] = {
     1: "Level I (Normal)",

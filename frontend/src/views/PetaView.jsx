@@ -560,7 +560,7 @@ export default function PetaView({
       {/* Split-View: Map (8 cols) + Single Unified Side Card (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Interactive Map Frame */}
-        <div className="lg:col-span-8 rounded-[16px] overflow-hidden relative border border-[var(--line)] bg-[var(--surface)]">
+        <div className="lg:col-span-8 isolate z-0 rounded-[16px] overflow-hidden relative border border-[var(--line)] bg-[var(--surface)]">
           <div
             ref={mapContainerRef}
             className="w-full h-[400px] sm:h-[480px] lg:h-[calc(100vh-225px)] lg:min-h-[520px]"
