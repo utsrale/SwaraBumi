@@ -1,4 +1,4 @@
-# Kontrak API Internal Pola Gunung
+# Kontrak API Internal SwaraBumi
 
 Dokumen ini menjadi kesepakatan format JSON antara **Backend (Orang 1)**, **Statistika (Orang 2 & 3)**, dan **Frontend (Orang 4)**, serta pemetaannya ke **MAGMA Open API v2**.
 

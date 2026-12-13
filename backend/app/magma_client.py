@@ -485,31 +485,6 @@ class MagmaClient:
 
         return self._store_cache(cache_key, data)
 
-    async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
-        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
-        cache_key = f"geohazard_feed:{days}"
-        entry = self._cache.get(cache_key)
-        if entry and self._is_cache_valid(entry):
-            return self._wrap_response(
-                entry.data, entry.fetched_at, self.is_entry_stale(entry)
-            )
-
-        if settings.use_mock_data:
-            data = _mock_geohazard_feed()
-        else:
-            end_date = datetime.now(timezone.utc).date()
-            start_date = end_date - timedelta(days=days)
-            params = {
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
-                "page": 1,
-            }
-            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
-            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
-            data = _build_geohazard_feed_from_v2(eq_rows)
-
-        return self._store_cache(cache_key, data)
-
     async def get_volcano_history(
         self, volcano_code: str, days: int = 90
     ) -> dict[str, Any]:
@@ -546,31 +521,6 @@ class MagmaClient:
 
         return self._store_cache(cache_key, data)
 
-    async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
-        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
-        cache_key = f"geohazard_feed:{days}"
-        entry = self._cache.get(cache_key)
-        if entry and self._is_cache_valid(entry):
-            return self._wrap_response(
-                entry.data, entry.fetched_at, self.is_entry_stale(entry)
-            )
-
-        if settings.use_mock_data:
-            data = _mock_geohazard_feed()
-        else:
-            end_date = datetime.now(timezone.utc).date()
-            start_date = end_date - timedelta(days=days)
-            params = {
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
-                "page": 1,
-            }
-            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
-            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
-            data = _build_geohazard_feed_from_v2(eq_rows)
-
-        return self._store_cache(cache_key, data)
-
     async def get_hazard_events(self, days: int = 30) -> dict[str, Any]:
         """Fetch earthquake & tsunami events for spatial density mapping."""
         cache_key = f"hazards:{days}"
@@ -594,31 +544,6 @@ class MagmaClient:
             data = _build_hazards_from_v2(
                 eq_payload.get("data", []) if isinstance(eq_payload, dict) else [],
             )
-
-        return self._store_cache(cache_key, data)
-
-    async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
-        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
-        cache_key = f"geohazard_feed:{days}"
-        entry = self._cache.get(cache_key)
-        if entry and self._is_cache_valid(entry):
-            return self._wrap_response(
-                entry.data, entry.fetched_at, self.is_entry_stale(entry)
-            )
-
-        if settings.use_mock_data:
-            data = _mock_geohazard_feed()
-        else:
-            end_date = datetime.now(timezone.utc).date()
-            start_date = end_date - timedelta(days=days)
-            params = {
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
-                "page": 1,
-            }
-            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
-            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
-            data = _build_geohazard_feed_from_v2(eq_rows)
 
         return self._store_cache(cache_key, data)
 

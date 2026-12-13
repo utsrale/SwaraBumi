@@ -11,7 +11,7 @@
 
 | Bahan Pengumpulan | Lokasi / Tautan |
 | :--- | :--- |
-| **Link Aplikasi Online** | *(Isi URL aplikasi setelah deploy online)* |
+| **Link Aplikasi Online** | https://swarabumi.web.id (API Docs: https://swarabumi-production.up.railway.app/docs) |
 | **Demonstrasi Aplikasi (Aturan 6.4)** | *(Isi URL video Google Drive / dokumen demo; pastikan akses "Anyone with the link can view")* |
 | **Dokumentasi Singkat Aplikasi** | Lihat bagian [Fitur Utama](#fitur-utama), [Arsitektur & Kepatuhan](#arsitektur--kepatuhan-open-source), dan [Cara Menjalankan](#cara-menjalankan-secara-lokal) di bawah |
 | **Source Code Backend (FastAPI)** | [`backend/`](backend/) |
@@ -25,7 +25,7 @@
 
 ## Fitur Utama
 
-- **Beranda Terpadu (Nasional & Sekitar Saya):** 4 kartu ringkasan interaktif (Gunung Api, Gempa Bumi, Tsunami, Gerakan Tanah) yang terhubung ke linimasa kronologis serta filter lokasi berbasis GPS / kota pantauan.
+- **Beranda Terpadu (Nasional & Sekitar Saya):** 4 kartu ringkasan (Gunung Api, Gempa Bumi, Tsunami, Gerakan Tanah) dan linimasa gabungan seluruh bahaya serta filter lokasi berbasis GPS / kota pantauan.
 - **Statistika Deskriptif Gunung Api:** Grafik EWMA *control chart*, *Z-score* & persentil aktivitas harian, mawar angin sebaran abu VONA, dan ringkasan deskriptif dengan label terpisah dari status resmi PVMBG.
 - **Peta Bahaya Resmi (WMS PVMBG):** Menampilkan 5 layer resmi `pmbgi:*` (`KRB_GA_2023_KSP`, `ga_rek`, `krb_gempa_bumi_indonesia`, `krb_tsunami_indonesia`, `peta_potensi_tsunami_indonesia`) apa adanya melalui proxy backend ber-cache TTL 24 jam, dilengkapi pengecekan posisi pengguna terhadap zona bahaya.
 - **Pusat Peringatan Dini, Panduan & Diskusi:** Ringkasan peringatan aktif berbasis radius, panduan kesiapsiagaan BNPB/PVMBG, serta kanal diskusi warga.
