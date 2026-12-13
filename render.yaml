@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: swarabumi-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/health
+    envVars:
+      - key: MAGMA_API_BASE_URL
+        value: https://vsi.esdm.go.id/data
+      - key: MAGMA_APP_ID
+        sync: false
+      - key: MAGMA_SECRET_KEY
+        sync: false
+      - key: USE_MOCK_DATA
+        value: "false"
+      - key: MAGMA_CACHE_TTL_SECONDS
+        value: "300"
+      - key: MAGMA_STALE_MAX_SECONDS
+        value: "3600"
+      - key: WMS_TILE_CACHE_TTL_SECONDS
+        value: "86400"
+      - key: FRONTEND_ORIGIN
+        sync: false
