@@ -1,6 +1,7 @@
 """Smoke tests for SwaraBumi statistical helpers, MAGMA v2 parsers, and compliance fields."""
 
 import asyncio
+import json
 import httpx
 import pytest
 
@@ -348,3 +349,26 @@ def test_ensure_token_strips_credentials_and_detects_waf_html(
     client2._next_login_allowed_epoch = 0.0
     return_waf[0] = False
     assert asyncio.run(client2.ensure_token()) == "tok-clean"
+
+
+def test_ensure_token_reuses_token_when_expired_at_is_midnight_or_past_acquired_time(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    cache_path = tmp_path / "token_cache.json"
+    acquired_epoch = 1_797_153_221.0  # 2026-12-13T09:13:41Z
+    cache_path.write_text(
+        json.dumps(
+            {
+                "token": "tok-midnight-exp",
+                "expired_at": "2026-12-13 00:00:00",
+                "acquired_at_epoch": acquired_epoch,
+                "next_login_allowed_epoch": acquired_epoch + 3600.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(magma_module, "TOKEN_CACHE_PATH", cache_path)
+
+    client = MagmaClient()
+    assert client._is_token_valid() is True
+    assert asyncio.run(client.ensure_token()) == "tok-midnight-exp"

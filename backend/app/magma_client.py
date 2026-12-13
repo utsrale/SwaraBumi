@@ -240,6 +240,12 @@ class MagmaClient:
             return False
         if self._token_expired_at is None:
             return True
+        if self._last_login_epoch > 0:
+            acquired_dt = datetime.fromtimestamp(
+                self._last_login_epoch, tz=timezone.utc
+            )
+            if self._token_expired_at <= acquired_dt:
+                return True
         return datetime.now(timezone.utc) < self._token_expired_at
 
     def _is_cache_valid(self, entry: CacheEntry) -> bool:
@@ -373,6 +379,10 @@ class MagmaClient:
                 params=params,
                 headers={"Authorization": f"Bearer {token}"},
             )
+            if response.status_code == 401:
+                self._bearer_token = None
+                self._token_expired_at = None
+                self._save_token_cache(None, None)
             response.raise_for_status()
             return response.json()
 
