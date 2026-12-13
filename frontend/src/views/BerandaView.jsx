@@ -1187,7 +1187,11 @@ export default function BerandaView({
                 {totalTimelineItems}
               </span>
             </div>
-            {hazardFilter !== "semua" && (
+            {hazardFilter === "semua" ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
+                Semua bencana
+              </span>
+            ) : (
               <button
                 type="button"
                 onClick={() => setHazardFilter("semua")}
@@ -1219,7 +1223,7 @@ export default function BerandaView({
               timelineGroups.map((group) => (
                 <div key={group.dateGroup} className="space-y-1">
                   <div className="flex items-center gap-2 py-1.5">
-                    <div className="w-12 shrink-0" />
+                    <div className="w-14 shrink-0" />
                     <div className="w-9 shrink-0 flex justify-center">
                       <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] whitespace-nowrap">
                         {group.dateGroup}
@@ -1261,7 +1265,7 @@ export default function BerandaView({
                         <div key={item.id} className="flex items-stretch gap-2">
                           {/* Time column */}
                           <div
-                            className={`w-12 shrink-0 text-right pr-1 font-mono text-xs tabular-nums ${
+                            className={`w-14 shrink-0 text-right pr-1 font-mono text-xs tabular-nums whitespace-nowrap ${
                               item.prominent
                                 ? "pt-3.5 font-bold text-[var(--ink)]"
                                 : "pt-2.5 font-medium text-[var(--muted)]"

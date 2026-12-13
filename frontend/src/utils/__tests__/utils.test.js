@@ -259,6 +259,67 @@ describe("hazard timeline builder", () => {
     const allIds = groups.flatMap((g) => g.items.map((i) => i.id));
     expect(allIds).toEqual(["gunung-LEW", "gunung-KRA"]);
   });
+
+  it("uses short Indonesian dates for date-only MAGMA volcano records without --:-- and sorts by severity", () => {
+    const dateOnlyVolcanoes = [
+      {
+        id: "AWU",
+        name: "Awu",
+        region: "Sulawesi Utara",
+        level: 3,
+        status_label: "Level III (Siaga)",
+        reported_at: "2026-12-13",
+      },
+      {
+        id: "KRA",
+        name: "Anak Krakatau",
+        region: "Lampung",
+        level: 2,
+        status_label: "Level II (Waspada)",
+        reported_at: "2026-12-12",
+      },
+      {
+        id: "MER",
+        name: "Merapi",
+        region: "DI Yogyakarta",
+        level: 3,
+        status_label: "Level III (Siaga)",
+        reported_at: "2026-12-12",
+      },
+      {
+        id: "TAM",
+        name: "Tambora",
+        region: "NTB",
+        level: 2,
+        status_label: "Level II (Waspada)",
+        reported_at: "2026-07-03",
+      },
+    ];
+
+    const groups = buildHazardTimeline({
+      volcanoes: dateOnlyVolcanoes,
+      earthquakes: [
+        {
+          id: "EQ-LIVE",
+          location: "Pesisir Selatan",
+          magnitude: 4.5,
+          depth_km: 15,
+          tsunami_status: "Tidak berpotensi tsunami",
+          occurred_at: "2026-12-13T14:20:00+07:00",
+        },
+      ],
+    });
+
+    expect(groups.map((g) => g.dateGroup)).toEqual(["Hari ini", "Kemarin", "3 Jul"]);
+    expect(groups[0].items.map((i) => i.id)).toEqual(["gempa-EQ-LIVE", "gunung-AWU"]);
+    expect(groups[0].items[0].timeLabel).toBe("14:20");
+    expect(groups[0].items[1].timeLabel).toBe("13 Des");
+    expect(groups[1].items.map((i) => i.id)).toEqual(["gunung-MER", "gunung-KRA"]);
+    expect(groups[1].items[0].timeLabel).toBe("12 Des");
+    expect(groups[2].items[0].timeLabel).toBe("3 Jul");
+    const allTimeLabels = groups.flatMap((g) => g.items.map((i) => i.timeLabel));
+    expect(allTimeLabels).not.toContain("--:--");
+  });
 });
 
 describe("multi-location watchlist warnings", () => {

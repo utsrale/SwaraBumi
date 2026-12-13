@@ -14,40 +14,92 @@ function getJakartaDateKey(ts) {
   return y && m && d ? `${y}-${m}-${d}` : null;
 }
 
-function getJakartaTimeLabel(occurredAt, fallbackText) {
-  if (occurredAt) {
-    const ms = Date.parse(occurredAt);
-    if (Number.isFinite(ms)) {
-      return new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Asia/Jakarta",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).format(new Date(ms));
-    }
-  }
-  const match = String(fallbackText || "").match(/(\d{1,2})[.:](\d{2})/);
-  if (match) {
-    return `${match[1].padStart(2, "0")}:${match[2]}`;
-  }
-  return "--:--";
+function extractDateOnlyKey(text) {
+  const match = String(text || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
-function parseEventTimestamp(occurredAt, fallbackText, fallbackOrder = 0) {
-  if (occurredAt) {
+function formatShortDateId(dateKey) {
+  if (!dateKey) return "Aktif";
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+function resolveEventTiming(occurredAt, fallbackText, fallbackOrder = 0) {
+  if (occurredAt && /[T ]\d{2}:\d{2}/.test(String(occurredAt))) {
     const ms = Date.parse(occurredAt);
-    if (Number.isFinite(ms)) return ms;
+    if (Number.isFinite(ms)) {
+      return {
+        sortTs: ms,
+        dateKey: getJakartaDateKey(ms),
+        timeLabel: new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Jakarta",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(ms)),
+        hasTime: true,
+      };
+    }
   }
-  const timeMatch = String(fallbackText || "").match(/(\d{1,2})[.:](\d{2})/);
-  const base = Date.UTC(2026, 11, 11, 0, 0, 0);
+
+  const rawFallback = String(fallbackText || "");
+  const timeMatch = rawFallback.match(/(\d{1,2})[.:](\d{2})/);
   if (timeMatch) {
     const h = Number(timeMatch[1]);
     const m = Number(timeMatch[2]);
-    const isYesterday = String(fallbackText || "").toLowerCase().includes("kemarin");
-    const dayOffset = isYesterday ? -86400000 : 0;
-    return base + dayOffset + (h - 7) * 3600000 + m * 60000;
+    const embeddedDate = rawFallback.match(/(\d{4})-(\d{2})-(\d{2})/);
+    let sortTs;
+    if (embeddedDate) {
+      sortTs =
+        Date.UTC(
+          Number(embeddedDate[1]),
+          Number(embeddedDate[2]) - 1,
+          Number(embeddedDate[3]),
+          0,
+          0,
+          0
+        ) +
+        (h - 7) * 3600000 +
+        m * 60000;
+    } else {
+      const base = Date.UTC(2026, 11, 11, 0, 0, 0);
+      const isYesterday = rawFallback.toLowerCase().includes("kemarin");
+      const dayOffset = isYesterday ? -86400000 : 0;
+      sortTs = base + dayOffset + (h - 7) * 3600000 + m * 60000;
+    }
+    return {
+      sortTs,
+      dateKey: getJakartaDateKey(sortTs),
+      timeLabel: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
+      hasTime: true,
+    };
   }
-  return base - fallbackOrder * 60000;
+
+  const dateOnlyKey =
+    extractDateOnlyKey(occurredAt) || extractDateOnlyKey(fallbackText);
+  if (dateOnlyKey) {
+    const [y, m, d] = dateOnlyKey.split("-").map(Number);
+    const sortTs = Date.UTC(y, m - 1, d, 0, 0, 0) - 7 * 3600000;
+    return {
+      sortTs,
+      dateKey: dateOnlyKey,
+      timeLabel: formatShortDateId(dateOnlyKey),
+      hasTime: false,
+    };
+  }
+
+  const fallbackTs = Date.UTC(2026, 11, 11, 0, 0, 0) - fallbackOrder * 60000;
+  return {
+    sortTs: fallbackTs,
+    dateKey: getJakartaDateKey(fallbackTs),
+    timeLabel: "Aktif",
+    hasTime: false,
+  };
 }
 
 function formatDateGroupLabel(dateKey, newestDateKey) {
@@ -82,15 +134,17 @@ export function buildHazardTimeline({
       const level = Number(v.level || 1);
       // Linimasa hanya menampilkan gunung api dengan aktivitas meningkat (Level II-IV).
       if (level < 2) return;
-      const sortTs = parseEventTimestamp(v.occurred_at, v.reported_at, idx);
+      const timing = resolveEventTiming(v.occurred_at, v.reported_at, idx);
       const distText =
         v.distanceKm != null ? `${formatDecimalId(v.distanceKm, 0)} km` : null;
       events.push({
         id: `gunung-${v.id}`,
         hazardType: "gunung_api",
-        sortTs,
-        timeLabel: getJakartaTimeLabel(v.occurred_at, v.reported_at),
-        dateKey: getJakartaDateKey(sortTs),
+        sortTs: timing.sortTs,
+        hasTime: timing.hasTime,
+        timeLabel: timing.timeLabel,
+        dateKey: timing.dateKey,
+        distanceKm: v.distanceKm ?? null,
         prominent: level >= 3,
         title: `Gunung ${v.name}`,
         compactTitle: `Gunung ${v.name}`,
@@ -105,7 +159,7 @@ export function buildHazardTimeline({
   if (includeAll || hazardFilter === "gempa_bumi") {
     earthquakes.forEach((eq, idx) => {
       const mag = Number(eq.magnitude || 0);
-      const sortTs = parseEventTimestamp(eq.occurred_at, eq.reported_at, idx + 20);
+      const timing = resolveEventTiming(eq.occurred_at, eq.reported_at, idx + 20);
       const magStr = `M ${formatDecimalId(mag, 1)}`;
       const distText =
         scope === "sekitar" && eq.distanceKm != null
@@ -114,9 +168,11 @@ export function buildHazardTimeline({
       events.push({
         id: `gempa-${eq.id}`,
         hazardType: "gempa_bumi",
-        sortTs,
-        timeLabel: getJakartaTimeLabel(eq.occurred_at, eq.reported_at),
-        dateKey: getJakartaDateKey(sortTs),
+        sortTs: timing.sortTs,
+        hasTime: timing.hasTime,
+        timeLabel: timing.timeLabel,
+        dateKey: timing.dateKey,
+        distanceKm: eq.distanceKm ?? null,
         prominent: mag >= 5.0,
         title: `${magStr}, ${eq.location}`,
         compactTitle: `${magStr} ${eq.location}`,
@@ -131,7 +187,7 @@ export function buildHazardTimeline({
   if ((includeAll || hazardFilter === "tsunami") && tsunami) {
     const active = Number(tsunami.active_warnings || 0) > 0;
     if (active) {
-      const sortTs = parseEventTimestamp(
+      const timing = resolveEventTiming(
         tsunami.occurred_at,
         tsunami.last_updated_label,
         40
@@ -139,12 +195,11 @@ export function buildHazardTimeline({
       events.push({
         id: "tsunami-status",
         hazardType: "tsunami",
-        sortTs,
-        timeLabel: getJakartaTimeLabel(
-          tsunami.occurred_at,
-          tsunami.last_updated_label
-        ),
-        dateKey: getJakartaDateKey(sortTs),
+        sortTs: timing.sortTs,
+        hasTime: timing.hasTime,
+        timeLabel: timing.timeLabel,
+        dateKey: timing.dateKey,
+        distanceKm: null,
         prominent: true,
         title: tsunami.status_label || "Peringatan tsunami aktif",
         compactTitle: tsunami.status_label || "Peringatan tsunami aktif",
@@ -158,16 +213,18 @@ export function buildHazardTimeline({
 
   if (includeAll || hazardFilter === "gerakan_tanah") {
     landslides.forEach((ls, idx) => {
-      const sortTs = parseEventTimestamp(ls.occurred_at, ls.reported_at, idx + 60);
+      const timing = resolveEventTiming(ls.occurred_at, ls.reported_at, idx + 60);
       const isHigh = String(ls.vulnerability_zone || "")
         .toLowerCase()
         .includes("tinggi");
       events.push({
         id: `longsor-${ls.id}`,
         hazardType: "gerakan_tanah",
-        sortTs,
-        timeLabel: getJakartaTimeLabel(ls.occurred_at, ls.reported_at),
-        dateKey: getJakartaDateKey(sortTs),
+        sortTs: timing.sortTs,
+        hasTime: timing.hasTime,
+        timeLabel: timing.timeLabel,
+        dateKey: timing.dateKey,
+        distanceKm: ls.distanceKm ?? null,
         prominent: isHigh,
         title: ls.title,
         compactTitle: `${ls.title}, ${ls.location}`,
@@ -179,7 +236,19 @@ export function buildHazardTimeline({
     });
   }
 
-  events.sort((a, b) => b.sortTs - a.sortTs);
+  events.sort((a, b) => {
+    const dateCmp = (b.dateKey || "").localeCompare(a.dateKey || "");
+    if (dateCmp !== 0) return dateCmp;
+    if (a.hasTime && b.hasTime) return b.sortTs - a.sortTs;
+    if (a.hasTime !== b.hasTime) return a.hasTime ? -1 : 1;
+    if (b.level !== a.level) return b.level - a.level;
+    const aHasDist = Number.isFinite(a.distanceKm);
+    const bHasDist = Number.isFinite(b.distanceKm);
+    if (aHasDist && bHasDist && a.distanceKm !== b.distanceKm) {
+      return a.distanceKm - b.distanceKm;
+    }
+    return a.title.localeCompare(b.title, "id");
+  });
   if (events.length === 0) return [];
 
   const newestDateKey = events[0].dateKey;
