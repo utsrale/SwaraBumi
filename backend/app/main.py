@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 import re
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import httpx
 
 from .config import settings
@@ -58,6 +59,23 @@ app.add_middleware(
         "X-Tile-TTL-Seconds",
     ],
 )
+
+
+@app.exception_handler(RuntimeError)
+async def handle_runtime_error(_request: Request, exc: RuntimeError) -> JSONResponse:
+    """Return CORS-safe 503 JSON when MAGMA auth/rate-limit guard blocks a request."""
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+@app.exception_handler(httpx.HTTPError)
+async def handle_upstream_http_error(
+    _request: Request, exc: httpx.HTTPError
+) -> JSONResponse:
+    """Return CORS-safe 503 JSON when upstream MAGMA API fails or times out."""
+    return JSONResponse(
+        status_code=503,
+        content={"detail": f"Server MAGMA PVMBG sedang tidak merespons: {exc}"},
+    )
 
 
 @app.get("/api/health")

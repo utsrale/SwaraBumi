@@ -125,14 +125,18 @@ export default function App() {
       setLoading(true);
     }
 
-    Promise.all([
-      getHealth(controller.signal).catch(() => null),
-      getVolcanoes(controller.signal),
-      getHazardsDensity(controller.signal).catch(() => null),
-      getGeohazardsFeed(controller.signal).catch(() => null),
-      getWmsLayers(controller.signal).catch(() => ({ layers: [] })),
-    ])
-      .then(([healthResp, listResp, densityResp, feedResp, wmsResp]) => {
+    // Warm backend token & primary volcano list first so cold-start serverless
+    // instances do not fire 4 concurrent MAGMA logins at once.
+    (async () => {
+      try {
+        const listResp = await getVolcanoes(controller.signal);
+        const [healthResp, densityResp, feedResp, wmsResp] = await Promise.all([
+          getHealth(controller.signal).catch(() => null),
+          getHazardsDensity(controller.signal).catch(() => null),
+          getGeohazardsFeed(controller.signal).catch(() => null),
+          getWmsLayers(controller.signal).catch(() => ({ layers: [] })),
+        ]);
+        if (controller.signal.aborted) return;
         setHealth(healthResp);
         setVolcanoList(listResp);
         setHazardsDensity(densityResp);
@@ -151,21 +155,20 @@ export default function App() {
           const hasCurrent = listResp.data.some((v) => v.id === selectedId);
           if (!hasCurrent) setSelectedId(listResp.data[0].id);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (err.name === "AbortError") return;
         setError(err.message || "Gagal mengambil data dari server backend.");
-      })
-      .finally(() => {
+      } finally {
         if (!controller.signal.aborted) setLoading(false);
-      });
+      }
+    })();
 
     return () => controller.abort();
   }, [reloadTick]);
 
-  // Load selected volcano history/pattern summary
+  // Load selected volcano history/pattern summary after volcanoList is ready
   useEffect(() => {
-    if (!selectedId) return undefined;
+    if (!selectedId || !volcanoList) return undefined;
     const controller = new AbortController();
     getVolcanoAnalytics(selectedId, controller.signal)
       .then((resp) => {
@@ -176,7 +179,7 @@ export default function App() {
         setAnalytics(null);
       });
     return () => controller.abort();
-  }, [selectedId, reloadTick]);
+  }, [selectedId, volcanoList, reloadTick]);
 
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
