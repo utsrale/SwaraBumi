@@ -525,15 +525,19 @@ class MagmaClient:
         if settings.use_mock_data:
             data = _mock_volcano_history(code)
         else:
-            end_date = datetime.now(timezone.utc).date()
-            start_date = end_date - timedelta(days=days)
+            end_date = datetime.now(timezone.utc).date() - timedelta(days=1)
+            effective_days = min(days, 14)
+            start_date = end_date - timedelta(days=effective_days)
             date_params = {
                 "code": code,
                 "start_date": start_date.isoformat(),
                 "end_date": end_date.isoformat(),
             }
             var_payload = await self._get_v2("/api/v2/volcano/var/filter", date_params)
-            vona_payload = await self._get_v2("/api/v2/volcano/vona/filter", date_params)
+            try:
+                vona_payload = await self._get_v2("/api/v2/volcano/vona/filter", date_params)
+            except httpx.HTTPError:
+                vona_payload = {}
             data = _build_history_from_v2(
                 code,
                 var_payload.get("data", []) if isinstance(var_payload, dict) else [],
@@ -811,7 +815,12 @@ def _build_history_from_v2(
     daily_quakes: list[int] = []
     status_runs: list[dict[str, Any]] = []
 
-    for row in var_rows:
+    ordered_rows = sorted(
+        var_rows,
+        key=lambda row: str((row.get("laporan_terakhir") or {}).get("tanggal") or ""),
+    )
+
+    for row in ordered_rows:
         laporan = row.get("laporan_terakhir") or {}
         gempa = laporan.get("gempa") or {}
         daily_quakes.append(parse_var_quake_count(gempa.get("deskripsi")))

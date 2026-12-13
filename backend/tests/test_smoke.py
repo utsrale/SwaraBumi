@@ -403,3 +403,25 @@ def test_api_cache_persists_across_client_restart(
     )
     client3 = MagmaClient()
     assert "volcanoes" not in client3._cache
+
+
+def test_build_history_from_v2_orders_chronologically() -> None:
+    newest_first_rows = [
+        {
+            "gunung_api": {"status": 3},
+            "laporan_terakhir": {
+                "tanggal": "2026-12-13",
+                "gempa": {"deskripsi": ["22 kali gempa Guguran", "5 kali gempa Hembusan"]},
+            },
+        },
+        {
+            "gunung_api": {"status": 3},
+            "laporan_terakhir": {
+                "tanggal": "2026-12-12",
+                "gempa": {"deskripsi": ["10 kali gempa Guguran"]},
+            },
+        },
+    ]
+    history = magma_module._build_history_from_v2("MER", newest_first_rows, [])
+    assert history["daily_quakes"] == [10, 27]
+    assert history["status_history"] == [{"level": 3, "duration_days": 2, "observed": False}]
