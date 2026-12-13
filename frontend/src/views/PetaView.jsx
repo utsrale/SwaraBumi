@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
-import "leaflet.heat";
 import { MapPin } from "lucide-react";
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import { WMS_PROXY_URL, getLocationAwareness } from "../services/api.js";
@@ -18,6 +17,62 @@ const SHORT_LAYER_TITLES = {
   "pmbgi:krb_gempa_bumi_indonesia": "Gempa bumi",
   "pmbgi:krb_tsunami_indonesia": "Tsunami",
   "pmbgi:peta_potensi_tsunami_indonesia": "Potensi Tsunami",
+};
+
+function getLayerCategory(layerId) {
+  if (layerId === "pmbgi:krb_gempa_bumi_indonesia") return "gempa_bumi";
+  if (
+    layerId === "pmbgi:krb_tsunami_indonesia" ||
+    layerId === "pmbgi:peta_potensi_tsunami_indonesia"
+  ) {
+    return "tsunami";
+  }
+  return "gunung_api";
+}
+
+const LAYER_LEGENDS = {
+  "pmbgi:KRB_GA_2023_KSP": {
+    title: "Kawasan Rawan Bencana (KRB) Gunungapi",
+    items: [
+      { color: "#facc15", label: "KRB I", desc: "Potensi lahar & hujan abu" },
+      { color: "#f97316", label: "KRB II", desc: "Awan panas, lava & lontaran batu" },
+      { color: "#dc2626", label: "KRB III", desc: "Dekat kawah & gas beracun" },
+    ],
+  },
+  "pmbgi:ga_rek": {
+    title: "Zona Rekomendasi Gunungapi (PVMBG)",
+    items: [
+      {
+        color: "#dc2626",
+        label: "Zona Rekomendasi",
+        desc: "Radius bahaya resmi PVMBG (dilarang beraktivitas)",
+      },
+    ],
+  },
+  "pmbgi:krb_gempa_bumi_indonesia": {
+    title: "Kawasan Rawan Bencana Gempa Bumi",
+    items: [
+      { color: "#22c55e", label: "Sangat Rendah", desc: "Guncangan relatif ringan" },
+      { color: "#facc15", label: "Rendah", desc: "Potensi guncangan sedang" },
+      { color: "#e843d5", label: "Menengah – Tinggi", desc: "Rawan guncangan kuat" },
+    ],
+  },
+  "pmbgi:krb_tsunami_indonesia": {
+    title: "Kawasan Rawan Bencana Tsunami",
+    items: [
+      { color: "#facc15", label: "Rendah", desc: "Area pesisir terdampak ringan" },
+      { color: "#f97316", label: "Menengah", desc: "Area pesisir rawan genangan" },
+      { color: "#dc2626", label: "Tinggi", desc: "Zona evakuasi prioritas" },
+    ],
+  },
+  "pmbgi:peta_potensi_tsunami_indonesia": {
+    title: "Peta Potensi Tsunami Indonesia",
+    items: [
+      { color: "#facc15", label: "Rendah", desc: "Potensi genangan rendah" },
+      { color: "#f97316", label: "Menengah", desc: "Potensi genangan menengah" },
+      { color: "#dc2626", label: "Tinggi", desc: "Potensi genangan tinggi" },
+    ],
+  },
 };
 
 export default function PetaView({
@@ -40,7 +95,6 @@ export default function PetaView({
   const mapRef = useRef(null);
   const tileRef = useRef(null);
   const markersRef = useRef(null);
-  const heatRef = useRef(null);
   const userMarkerRef = useRef(null);
   const lineRef = useRef(null);
   const wmsRef = useRef(null);
@@ -48,13 +102,14 @@ export default function PetaView({
   const [activeLayer, setActiveLayer] = useState(
     () => WMS_FOR_FILTER[initialFilter] || "pmbgi:KRB_GA_2023_KSP"
   );
-  const [showHeatmap, setShowHeatmap] = useState(true);
   const [showLocPicker, setShowLocPicker] = useState(false);
   const [locationInfo, setLocationInfo] = useState(null);
   const [locationLoading, setLocationLoading] = useState(false);
   const [selectedInspect, setSelectedInspect] = useState(null);
   const [wmsTileError, setWmsTileError] = useState(false);
   const [wmsLoadedAt, setWmsLoadedAt] = useState(null);
+
+  const layerCategory = getLayerCategory(activeLayer);
 
   const selectedVolcano = useMemo(
     () => (volcanoes || []).find((v) => v.id === selectedId) || volcanoes?.[0],
@@ -70,16 +125,47 @@ export default function PetaView({
     [geohazards, userLocation]
   );
 
-  const landslides = useMemo(
+  const tsunamiQuakes = useMemo(
     () =>
-      (geohazards?.landslides || []).map((ls) => ({
-        ...ls,
-        distanceKm: haversineKm(userLocation.lat, userLocation.lng, ls.lat, ls.lon),
-      })),
-    [geohazards, userLocation]
+      earthquakes.filter((eq) => {
+        const s = String(eq.tsunami_status || "").toLowerCase();
+        return s && !s.includes("tidak");
+      }),
+    [earthquakes]
   );
 
   const activeTarget = useMemo(() => {
+    if (layerCategory === "gunung_api") {
+      return selectedVolcano
+        ? {
+            type: "volcano",
+            lat: selectedVolcano.lat,
+            lon: selectedVolcano.lon,
+            item: selectedVolcano,
+          }
+        : null;
+    }
+    if (layerCategory === "gempa_bumi") {
+      if (selectedInspect?.type === "earthquake" && selectedInspect.item) {
+        return {
+          type: "earthquake",
+          lat: selectedInspect.item.lat,
+          lon: selectedInspect.item.lon,
+          item: selectedInspect.item,
+        };
+      }
+      const nearestEq = [...earthquakes].sort(
+        (a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity)
+      )[0];
+      return nearestEq
+        ? {
+            type: "earthquake",
+            lat: nearestEq.lat,
+            lon: nearestEq.lon,
+            item: nearestEq,
+          }
+        : null;
+    }
     if (selectedInspect?.type === "earthquake" && selectedInspect.item) {
       return {
         type: "earthquake",
@@ -88,23 +174,15 @@ export default function PetaView({
         item: selectedInspect.item,
       };
     }
-    if (selectedInspect?.type === "landslide" && selectedInspect.item) {
-      return {
-        type: "landslide",
-        lat: selectedInspect.item.lat,
-        lon: selectedInspect.item.lon,
-        item: selectedInspect.item,
-      };
-    }
-    return selectedVolcano
+    return tsunamiQuakes[0]
       ? {
-          type: "volcano",
-          lat: selectedVolcano.lat,
-          lon: selectedVolcano.lon,
-          item: selectedVolcano,
+          type: "earthquake",
+          lat: tsunamiQuakes[0].lat,
+          lon: tsunamiQuakes[0].lon,
+          item: tsunamiQuakes[0],
         }
       : null;
-  }, [selectedInspect, selectedVolcano]);
+  }, [layerCategory, selectedInspect, selectedVolcano, earthquakes, tsunamiQuakes]);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -127,7 +205,6 @@ export default function PetaView({
       mapRef.current = null;
       tileRef.current = null;
       markersRef.current = null;
-      heatRef.current = null;
       userMarkerRef.current = null;
       lineRef.current = null;
       wmsRef.current = null;
@@ -147,7 +224,7 @@ export default function PetaView({
     ).addTo(map);
   }, [theme]);
 
-  // Render markers for volcanoes, earthquakes, landslides
+  // Render markers strictly synchronized with the active hazard layer
   useEffect(() => {
     const map = mapRef.current;
     const group = markersRef.current;
@@ -165,70 +242,77 @@ export default function PetaView({
     const inkStroke = readVar("--ink");
     const surfaceStroke = readVar("--surface");
     const quakeColor = readVar("--status-2");
-    const landslideColor = readVar("--longsor-ink");
 
-    (volcanoes || []).forEach((v) => {
-      if (typeof v.lat !== "number" || typeof v.lon !== "number") return;
-      const isSelected = activeTarget?.type === "volcano" && v.id === selectedId;
-      const marker = L.circleMarker([v.lat, v.lon], {
-        radius: isSelected ? 9 : 7,
-        fillColor: colorByLevel[v.level] || colorByLevel[3],
-        color: isSelected ? inkStroke : surfaceStroke,
-        weight: isSelected ? 2.5 : 2,
-        fillOpacity: 1,
-      }).addTo(group);
+    if (layerCategory === "gunung_api") {
+      (volcanoes || []).forEach((v) => {
+        if (typeof v.lat !== "number" || typeof v.lon !== "number") return;
+        const isSelected = activeTarget?.type === "volcano" && v.id === selectedId;
+        const marker = L.circleMarker([v.lat, v.lon], {
+          radius: isSelected ? 9 : 7,
+          fillColor: colorByLevel[v.level] || colorByLevel[3],
+          color: isSelected ? inkStroke : surfaceStroke,
+          weight: isSelected ? 2.5 : 2,
+          fillOpacity: 1,
+        }).addTo(group);
 
-      marker.on("click", () => {
-        onSelectVolcano(v.id);
-        setSelectedInspect(null);
+        marker.on("click", () => {
+          onSelectVolcano(v.id);
+          setSelectedInspect(null);
+        });
+        marker.bindTooltip(`Gunung ${v.name} (${v.status_label})`, {
+          direction: "top",
+        });
       });
-      marker.bindTooltip(`Gunung ${v.name} (${v.status_label})`, {
-        direction: "top",
+    } else if (layerCategory === "gempa_bumi") {
+      earthquakes.forEach((eq) => {
+        if (typeof eq.lat !== "number" || typeof eq.lon !== "number") return;
+        const isSelected =
+          activeTarget?.type === "earthquake" && activeTarget.item?.id === eq.id;
+        const marker = L.circleMarker([eq.lat, eq.lon], {
+          radius: isSelected
+            ? 10
+            : 6 + Math.min(4, Number(eq.magnitude || 2) * 0.5),
+          fillColor: quakeColor,
+          color: isSelected ? inkStroke : surfaceStroke,
+          weight: isSelected ? 2.5 : 1.5,
+          fillOpacity: 0.92,
+        }).addTo(group);
+
+        marker.on("click", () =>
+          setSelectedInspect({ type: "earthquake", item: eq })
+        );
+        marker.bindTooltip(
+          `Gempa M ${formatDecimalId(eq.magnitude, 1)}, ${eq.location}`,
+          { direction: "top" }
+        );
       });
-    });
+    } else if (layerCategory === "tsunami") {
+      tsunamiQuakes.forEach((eq) => {
+        if (typeof eq.lat !== "number" || typeof eq.lon !== "number") return;
+        const isSelected =
+          activeTarget?.type === "earthquake" && activeTarget.item?.id === eq.id;
+        const marker = L.circleMarker([eq.lat, eq.lon], {
+          radius: isSelected ? 10 : 8,
+          fillColor: readVar("--status-4"),
+          color: isSelected ? inkStroke : surfaceStroke,
+          weight: isSelected ? 2.5 : 2,
+          fillOpacity: 0.95,
+        }).addTo(group);
 
-    earthquakes.forEach((eq) => {
-      if (typeof eq.lat !== "number" || typeof eq.lon !== "number") return;
-      const isSelected =
-        activeTarget?.type === "earthquake" && activeTarget.item?.id === eq.id;
-      const marker = L.circleMarker([eq.lat, eq.lon], {
-        radius: isSelected ? 9 : 6 + Math.min(4, Number(eq.magnitude || 2) * 0.5),
-        fillColor: quakeColor,
-        color: isSelected ? inkStroke : surfaceStroke,
-        weight: isSelected ? 2.5 : 1.5,
-        fillOpacity: 0.9,
-      }).addTo(group);
-
-      marker.on("click", () =>
-        setSelectedInspect({ type: "earthquake", item: eq })
-      );
-      marker.bindTooltip(
-        `Gempa M ${formatDecimalId(eq.magnitude, 1)}, ${eq.location}`,
-        { direction: "top" }
-      );
-    });
-
-    landslides.forEach((ls) => {
-      if (typeof ls.lat !== "number" || typeof ls.lon !== "number") return;
-      const isSelected =
-        activeTarget?.type === "landslide" && activeTarget.item?.id === ls.id;
-      const marker = L.circleMarker([ls.lat, ls.lon], {
-        radius: isSelected ? 8 : 6,
-        fillColor: landslideColor,
-        color: isSelected ? inkStroke : surfaceStroke,
-        weight: isSelected ? 2.5 : 1.5,
-        fillOpacity: 0.9,
-      }).addTo(group);
-
-      marker.on("click", () =>
-        setSelectedInspect({ type: "landslide", item: ls })
-      );
-      marker.bindTooltip(`Gerakan Tanah: ${ls.title}`, { direction: "top" });
-    });
+        marker.on("click", () =>
+          setSelectedInspect({ type: "earthquake", item: eq })
+        );
+        marker.bindTooltip(
+          `Berpotensi Tsunami: M ${formatDecimalId(eq.magnitude, 1)}, ${eq.location}`,
+          { direction: "top" }
+        );
+      });
+    }
   }, [
+    layerCategory,
     volcanoes,
     earthquakes,
-    landslides,
+    tsunamiQuakes,
     selectedId,
     activeTarget,
     onSelectVolcano,
@@ -354,28 +438,13 @@ export default function PetaView({
     };
   }, [activeLayer]);
 
-  // Sync Leaflet.heat layer
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (heatRef.current) {
-      map.removeLayer(heatRef.current);
-      heatRef.current = null;
-    }
-    const pts = hazardsDensity?.density?.points || [];
-    if (showHeatmap && pts.length > 0 && typeof L.heatLayer === "function") {
-      heatRef.current = L.heatLayer(pts, {
-        radius: 26,
-        blur: 18,
-        maxZoom: 12,
-      }).addTo(map);
-    }
-  }, [hazardsDensity, showHeatmap]);
-
   const activeLayerTitle =
     SHORT_LAYER_TITLES[activeLayer] ||
     (wmsLayers || []).find((l) => l.layer === activeLayer)?.title ||
     "KRB Gunungapi";
+
+  const activeLegend =
+    LAYER_LEGENDS[activeLayer] || LAYER_LEGENDS["pmbgi:KRB_GA_2023_KSP"];
 
   const activeTargetDistKm =
     activeTarget &&
@@ -391,14 +460,14 @@ export default function PetaView({
 
   return (
     <div className="px-4 sm:px-6 pt-4 pb-8 space-y-4">
-      {/* Header (exact 09_peta_bahaya_krb_gunungapi) */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight leading-tight text-[var(--ink)]">
             Peta bahaya
           </h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Layer resmi PVMBG, ditampilkan apa adanya
+            Layer resmi PVMBG ditampilkan apa adanya · titik kejadian disinkronkan dengan layer aktif
           </p>
         </div>
 
@@ -423,7 +492,10 @@ export default function PetaView({
               <button
                 key={item.layer}
                 type="button"
-                onClick={() => setActiveLayer(item.layer)}
+                onClick={() => {
+                  setActiveLayer(item.layer);
+                  setSelectedInspect(null);
+                }}
                 aria-current={on ? "page" : undefined}
                 className={`min-h-[40px] px-3.5 rounded-full border text-xs transition-colors ${
                   on
@@ -435,30 +507,18 @@ export default function PetaView({
               </button>
             );
           })}
-
-          <button
-            type="button"
-            onClick={() => setShowHeatmap((v) => !v)}
-            aria-pressed={showHeatmap}
-            className={`min-h-[40px] px-3.5 rounded-full border text-xs transition-colors ${
-              showHeatmap
-                ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--surface)] font-bold"
-                : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--muted)] font-semibold"
-            }`}
-          >
-            Sebaran Gempa
-          </button>
         </nav>
       </div>
 
-      {/* Full-Width Interactive Map Frame */}
-      <div className="space-y-4">
-        <div className="rounded-[16px] overflow-hidden relative border border-[var(--line)]">
+      {/* Split-View: Map (8 cols) + Legend & Location Side Panel (4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left: Interactive Map Frame */}
+        <div className="lg:col-span-8 rounded-[16px] overflow-hidden relative border border-[var(--line)] bg-[var(--surface)]">
           <div
             ref={mapContainerRef}
-            className="w-full h-[380px] sm:h-[480px] lg:h-[65vh] lg:min-h-[480px] lg:max-h-[680px]"
+            className="w-full h-[400px] sm:h-[480px] lg:h-[calc(100vh-210px)] lg:min-h-[540px]"
           />
-          <div className="pointer-events-none absolute left-3 top-3 z-[400] bg-[var(--surface)] border border-[var(--line)] rounded-full px-3 py-1.5 text-xs font-bold text-[var(--ink)]">
+          <div className="pointer-events-none absolute right-3 top-3 z-[400] bg-[var(--surface)]/95 border border-[var(--line)] rounded-full px-3 py-1.5 text-xs font-bold text-[var(--ink)] shadow-sm">
             {activeLayerTitle} · MAGMA Indonesia, PVMBG
           </div>
           {wmsTileError && (
@@ -471,132 +531,163 @@ export default function PetaView({
           )}
         </div>
 
-        {/* 2-Column Info Bar Below Map: Lokasi Saya (left) + Legenda (right) */}
-        <div className="grid grid-cols-1 md:grid-cols-12 border-y border-[var(--line)] divide-y md:divide-y-0 md:divide-x divide-[var(--line)]">
-          {/* Lokasi Saya Section */}
-          <section
-            aria-label="Lokasi saya"
-            className="md:col-span-7 py-4 md:pr-6 space-y-3"
-          >
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-[10px] bg-[var(--info-bg)] text-[var(--info-accent)] flex items-center justify-center shrink-0">
-            <MapPin size={20} strokeWidth={1.9} aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                Lokasi saya
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onUseGps();
-                  setShowLocPicker((v) => !v);
-                }}
-                className="text-xs font-bold text-[var(--accent-hover)]"
-              >
-                {locationStatus === "detecting" ? "Mendeteksi..." : "Ubah / GPS"}
-              </button>
-            </div>
-            <div className="text-base font-extrabold text-[var(--ink)]">
-              {userLocation.label}
-            </div>
-            {userLocation.id === "gps" &&
-              typeof userLocation.lat === "number" &&
-              typeof userLocation.lng === "number" && (
-                <div className="text-xs font-semibold text-[var(--muted)]">
-                  Koordinat: {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
-                  {userLocation.accuracyM ? ` · ±${userLocation.accuracyM} m` : ""}
-                </div>
-              )}
-            {locationError && (
-              <p
-                role="status"
-                className="text-xs text-[var(--gempa-ink)] bg-[var(--gempa-bg)] border border-[var(--status-2)] rounded-[10px] px-2.5 py-1.5"
-              >
-                {locationError}
-              </p>
-            )}
-            <div className="text-xs text-[var(--muted)] leading-relaxed">
-              {locationLoading
-                ? "Memeriksa posisi terhadap zona bahaya PVMBG..."
-                : locationInfo?.data?.note
-                  ? `${locationInfo.data.note} `
-                  : ""}
-              {activeTargetDistKm != null
-                ? `Jarak ke objek terpilih: ${formatDecimalId(
-                    activeTargetDistKm,
-                    1
-                  )} km. `
-                : ""}
-              Di luar zona bukan berarti bebas risiko. Tetap ikuti arahan BPBD.
-            </div>
-          </div>
-        </div>
-
-        {showLocPicker && (
-          <div className="pt-2.5 border-t border-[var(--line)] grid grid-cols-2 gap-1.5">
-            {PRESET_CITIES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onChangeLocation(c)}
-                className="px-2.5 py-2 min-h-[36px] text-left text-xs font-semibold rounded-[10px] border border-[var(--line-strong)] bg-[var(--canvas)] text-[var(--ink)] hover:border-[var(--accent)]"
-              >
-                {c.label.split(",")[0]}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-          {/* Legend Section */}
+        {/* Right: Official Legend + Marker Legend + Lokasi Saya */}
+        <div className="lg:col-span-4 space-y-4">
+          {/* Card 1: Official WMS Color Legend + Marker Legend */}
           <section
             aria-label="Legenda peta resmi"
-            className="md:col-span-5 py-4 md:pl-6 space-y-2.5"
+            className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-4"
           >
-        <div className="text-xs font-bold text-[var(--muted)]">
-          {activeLayer === "pmbgi:KRB_GA_2023_KSP" || activeLayer === "pmbgi:ga_rek"
-            ? "Kawasan rawan bencana gunung api (resmi PVMBG)"
-            : `Tingkat kerawanan ${activeLayerTitle} (resmi PVMBG)`}
-        </div>
-        {activeLayer === "pmbgi:KRB_GA_2023_KSP" ||
-        activeLayer === "pmbgi:ga_rek" ? (
-          <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded-[10px] bg-[var(--status-2)] shrink-0" />
-              <span>KRB I</span>
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Arti warna area (resmi PVMBG)
+              </div>
+              <div className="text-sm font-extrabold text-[var(--ink)]">
+                {activeLegend.title}
+              </div>
+              <div className="space-y-2">
+                {activeLegend.items.map((item) => (
+                  <div key={item.label} className="flex items-start gap-2.5 text-xs">
+                    <span
+                      className="w-4 h-4 rounded-[5px] border border-black/15 shrink-0 mt-0.5"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <div className="min-w-0">
+                      <span className="font-bold text-[var(--ink)]">{item.label}</span>
+                      <span className="text-[var(--muted)]"> — {item.desc}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded-[10px] bg-[var(--accent)] shrink-0" />
-              <span>KRB II</span>
+
+            <div className="pt-3 border-t border-[var(--line)] space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Titik pada peta
+              </div>
+              {layerCategory === "gunung_api" && (
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-[var(--status-1)] shrink-0" />
+                    <span>Normal (I)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-[var(--status-2)] shrink-0" />
+                    <span>Waspada (II)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-[var(--status-3)] shrink-0" />
+                    <span>Siaga (III)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-[var(--status-4)] shrink-0" />
+                    <span>Awas (IV)</span>
+                  </div>
+                </div>
+              )}
+              {layerCategory === "gempa_bumi" && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[var(--status-2)] shrink-0" />
+                  <span>Episenter gempa terbaru ({earthquakes.length} kejadian)</span>
+                </div>
+              )}
+              {layerCategory === "tsunami" && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[var(--status-4)] shrink-0" />
+                  <span>
+                    {tsunamiQuakes.length > 0
+                      ? `Gempa berpotensi tsunami (${tsunamiQuakes.length})`
+                      : "Tidak ada gempa berpotensi tsunami aktif"}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center gap-2 text-xs">
+                <span className="w-3 h-3 rounded-full bg-[var(--info-accent)] shrink-0" />
+                <span>Lokasi saya ({userLocation.label.split(",")[0]})</span>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded-[10px] bg-[var(--status-4)] shrink-0" />
-              <span>KRB III</span>
+          </section>
+
+          {/* Card 2: Lokasi Saya Section */}
+          <section
+            aria-label="Lokasi saya"
+            className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-[10px] bg-[var(--info-bg)] text-[var(--info-accent)] flex items-center justify-center shrink-0">
+                <MapPin size={20} strokeWidth={1.9} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                    Lokasi saya
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUseGps();
+                      setShowLocPicker((v) => !v);
+                    }}
+                    className="text-xs font-bold text-[var(--accent-hover)]"
+                  >
+                    {locationStatus === "detecting" ? "Mendeteksi..." : "Ubah / GPS"}
+                  </button>
+                </div>
+                <div className="text-base font-extrabold text-[var(--ink)]">
+                  {userLocation.label}
+                </div>
+                {userLocation.id === "gps" &&
+                  typeof userLocation.lat === "number" &&
+                  typeof userLocation.lng === "number" && (
+                    <div className="text-xs font-semibold text-[var(--muted)]">
+                      Koordinat: {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
+                      {userLocation.accuracyM ? ` · ±${userLocation.accuracyM} m` : ""}
+                    </div>
+                  )}
+                {locationError && (
+                  <p
+                    role="status"
+                    className="text-xs text-[var(--gempa-ink)] bg-[var(--gempa-bg)] border border-[var(--status-2)] rounded-[10px] px-2.5 py-1.5"
+                  >
+                    {locationError}
+                  </p>
+                )}
+                <div className="text-xs text-[var(--muted)] leading-relaxed">
+                  {locationLoading
+                    ? "Memeriksa posisi terhadap zona bahaya PVMBG..."
+                    : locationInfo?.data?.note
+                      ? `${locationInfo.data.note} `
+                      : ""}
+                  {activeTargetDistKm != null
+                    ? `Jarak ke objek terpilih: ${formatDecimalId(
+                        activeTargetDistKm,
+                        1
+                      )} km. `
+                    : ""}
+                  Di luar zona bukan berarti bebas risiko. Tetap ikuti arahan BPBD.
+                </div>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-2 text-xs font-semibold">
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded-[10px] bg-[var(--status-2)] shrink-0" />
-              <span>Rendah</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded-[10px] bg-[var(--accent)] shrink-0" />
-              <span>Menengah</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded-[10px] bg-[var(--status-4)] shrink-0" />
-              <span>Tinggi</span>
-            </div>
-          </div>
-        )}
+
+            {showLocPicker && (
+              <div className="pt-2.5 border-t border-[var(--line)] grid grid-cols-2 gap-1.5">
+                {PRESET_CITIES.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onChangeLocation(c)}
+                    className="px-2.5 py-2 min-h-[36px] text-left text-xs font-semibold rounded-[10px] border border-[var(--line-strong)] bg-[var(--canvas)] text-[var(--ink)] hover:border-[var(--accent)]"
+                  >
+                    {c.label.split(",")[0]}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         </div>
-
-        <ComplianceBanner {...complianceProps} />
       </div>
+
+      <ComplianceBanner {...complianceProps} />
     </div>
   );
 }
