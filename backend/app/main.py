@@ -232,3 +232,46 @@ async def proxy_geohazard_wms_tile(
             "X-Tile-TTL-Seconds": str(settings.wms_tile_cache_ttl_seconds),
         },
     )
+
+
+@app.get("/api/geohazard/wms-legend")
+async def proxy_geohazard_wms_legend(
+    layer: str = Query(..., description="Official pmbgi:<nama_layer> identifier"),
+) -> Response:
+    """Proxy official PVMBG pmbgi:* GeoServer GetLegendGraphic PNG with strict allowlist."""
+    clean_layer = layer.strip()
+    if not is_allowed_wms_layer(clean_layer):
+        raise HTTPException(
+            status_code=400,
+            detail="Layer WMS harus berasal dari daftar resmi pmbgi:* PVMBG.",
+        )
+
+    try:
+        legend_bytes, fetched_at, from_cache = await magma_client.get_wms_legend(
+            clean_layer
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Gagal mengambil legenda WMS resmi PVMBG dari server MAGMA.",
+        ) from exc
+
+    remaining = max(
+        0,
+        int(
+            settings.wms_tile_cache_ttl_seconds
+            - (datetime.now(timezone.utc) - fetched_at).total_seconds()
+        ),
+    )
+    browser_max_age = min(3600, remaining)
+    return Response(
+        content=legend_bytes,
+        media_type="image/png",
+        headers={
+            "Cache-Control": f"public, max-age={browser_max_age}",
+            "X-Data-Source": settings.official_source,
+            "X-Tile-Updated-At": fetched_at.isoformat(),
+            "X-Tile-Cache": "HIT" if from_cache else "MISS",
+            "X-Tile-TTL-Seconds": str(settings.wms_tile_cache_ttl_seconds),
+        },
+    )

@@ -1202,8 +1202,18 @@ export default function BerandaView({
           <section aria-label="Linimasa kejadian geologi" className="space-y-4">
             {timelineGroups.length === 0 ? (
               <EmptyState
-                title="Belum ada kejadian pada filter ini"
-                description={`Tidak ada kejadian tercatat dalam radius ${radiusKm} km untuk kategori yang dipilih.`}
+                title={
+                  hazardFilter === "tsunami"
+                    ? "Tidak ada peringatan tsunami aktif"
+                    : "Tidak ada kejadian aktif saat ini"
+                }
+                description={
+                  hazardFilter === "tsunami"
+                    ? "Pantauan tsunami PVMBG saat ini dalam kondisi aman."
+                    : scope === "sekitar"
+                      ? `Tidak ada kejadian aktif tercatat dalam radius ${radiusKm} km untuk kategori ini.`
+                      : "Tidak ada kejadian aktif yang tercatat pada kategori yang dipilih."
+                }
               />
             ) : (
               timelineGroups.map((group) => (

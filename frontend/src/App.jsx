@@ -25,10 +25,10 @@ import {
   sendBrowserNotification,
 } from "./utils/earlyWarning.js";
 import {
-  loadSessionCache,
   loadStorage,
-  saveSessionCache,
+  loadTimedStorage,
   saveStorage,
+  saveTimedStorage,
 } from "./utils/storage.js";
 
 const THEME_KEY = "swarabumi_theme_v1";
@@ -36,8 +36,9 @@ const CVD_KEY = "swarabumi_cvd_v1";
 const RADIUS_KEY = "swarabumi_radius_km_v1";
 const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v1";
 const SAVED_LOCATIONS_KEY = "swarabumi_saved_locations_v1";
-const SESSION_FEED_KEY = "swarabumi_session_feed_v1";
-const SESSION_FEED_TTL_MS = 5 * 60 * 1000;
+const FEED_CACHE_KEY = "swarabumi_feed_cache_v1";
+const FEED_CACHE_MAX_AGE_MS = 60 * 60 * 1000;
+const FEED_REVALIDATE_AFTER_MS = 5 * 60 * 1000;
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("beranda");
@@ -65,9 +66,10 @@ export default function App() {
   const [activeChannel, setActiveChannel] = useState("merapi");
   const [systemModalOpen, setSystemModalOpen] = useState(false);
 
-  const [initialCache] = useState(() =>
-    loadSessionCache(SESSION_FEED_KEY, SESSION_FEED_TTL_MS)
+  const [initialCacheEntry] = useState(() =>
+    loadTimedStorage(FEED_CACHE_KEY, FEED_CACHE_MAX_AGE_MS)
   );
+  const initialCache = initialCacheEntry?.data ?? null;
   const [health, setHealth] = useState(() => initialCache?.health ?? null);
   const [volcanoList, setVolcanoList] = useState(
     () => initialCache?.volcanoList ?? null
@@ -107,10 +109,21 @@ export default function App() {
     saveStorage(CVD_KEY, cvdMode);
   }, [theme, cvdMode]);
 
-  // Initial load
+  // Initial load & timed cache revalidation
   useEffect(() => {
+    const hasFreshCache =
+      reloadTick === 0 &&
+      Boolean(initialCacheEntry?.data?.volcanoList) &&
+      initialCacheEntry.ageMs < FEED_REVALIDATE_AFTER_MS;
+    if (hasFreshCache) {
+      setLoading(false);
+      return undefined;
+    }
+
     const controller = new AbortController();
-    setLoading(true);
+    if (!volcanoList) {
+      setLoading(true);
+    }
 
     Promise.all([
       getHealth(controller.signal).catch(() => null),
@@ -126,7 +139,7 @@ export default function App() {
         setGeohazardsFeed(feedResp);
         const nextWmsLayers = wmsResp?.layers || [];
         setWmsLayers(nextWmsLayers);
-        saveSessionCache(SESSION_FEED_KEY, {
+        saveTimedStorage(FEED_CACHE_KEY, {
           health: healthResp,
           volcanoList: listResp,
           hazardsDensity: densityResp,
@@ -560,6 +573,8 @@ export default function App() {
             <DiskusiView
               activeChannel={activeChannel}
               onSelectChannel={setActiveChannel}
+              volcanoes={volcanoList?.data || []}
+              onOpenPeta={handleOpenPetaType}
             />
           )}
 

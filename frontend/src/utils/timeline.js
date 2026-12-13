@@ -80,6 +80,8 @@ export function buildHazardTimeline({
   if (includeAll || hazardFilter === "gunung_api") {
     volcanoes.forEach((v, idx) => {
       const level = Number(v.level || 1);
+      // Linimasa hanya menampilkan gunung api dengan aktivitas meningkat (Level II-IV).
+      if (level < 2) return;
       const sortTs = parseEventTimestamp(v.occurred_at, v.reported_at, idx);
       const distText =
         v.distanceKm != null ? `${formatDecimalId(v.distanceKm, 0)} km` : null;
@@ -127,29 +129,31 @@ export function buildHazardTimeline({
   }
 
   if ((includeAll || hazardFilter === "tsunami") && tsunami) {
-    const sortTs = parseEventTimestamp(
-      tsunami.occurred_at,
-      tsunami.last_updated_label,
-      40
-    );
     const active = Number(tsunami.active_warnings || 0) > 0;
-    events.push({
-      id: "tsunami-status",
-      hazardType: "tsunami",
-      sortTs,
-      timeLabel: getJakartaTimeLabel(
+    if (active) {
+      const sortTs = parseEventTimestamp(
         tsunami.occurred_at,
-        tsunami.last_updated_label
-      ),
-      dateKey: getJakartaDateKey(sortTs),
-      prominent: active,
-      title: tsunami.status_label || "Tidak ada peringatan tsunami aktif",
-      compactTitle: tsunami.status_label || "Tidak ada peringatan tsunami aktif",
-      subtitle: "Pembaruan resmi status tsunami PVMBG",
-      metaLabel: active ? "Peringatan aktif" : "Aman",
-      level: active ? 4 : 1,
-      raw: tsunami,
-    });
+        tsunami.last_updated_label,
+        40
+      );
+      events.push({
+        id: "tsunami-status",
+        hazardType: "tsunami",
+        sortTs,
+        timeLabel: getJakartaTimeLabel(
+          tsunami.occurred_at,
+          tsunami.last_updated_label
+        ),
+        dateKey: getJakartaDateKey(sortTs),
+        prominent: true,
+        title: tsunami.status_label || "Peringatan tsunami aktif",
+        compactTitle: tsunami.status_label || "Peringatan tsunami aktif",
+        subtitle: "Pembaruan resmi status tsunami PVMBG",
+        metaLabel: "Peringatan aktif",
+        level: 4,
+        raw: tsunami,
+      });
+    }
   }
 
   if (includeAll || hazardFilter === "gerakan_tanah") {

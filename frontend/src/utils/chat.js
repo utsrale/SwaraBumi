@@ -1,4 +1,5 @@
 export const CHAT_MAX_LENGTH = 280;
+export const REPLY_MAX_LENGTH = 200;
 export const CHAT_COOLDOWN_MS = 5000;
 
 export const CHAT_CATEGORIES = [
@@ -10,11 +11,11 @@ export const CHAT_CATEGORIES = [
 ];
 
 export const DISCUSSION_CHANNELS = [
-  { id: "merapi", volcanoId: "MER", slug: "#merapi-diy-jateng", title: "Merapi (DIY & Jateng)" },
-  { id: "lewotobi", volcanoId: "LEW", slug: "#lewotobi-florestimur", title: "Lewotobi (Flores Timur)" },
-  { id: "semeru", volcanoId: "SMR", slug: "#semeru-lumajang", title: "Semeru (Lumajang)" },
-  { id: "selatan-jawa", volcanoId: null, slug: "#selatan-jawa-gempa", title: "Gempa Selatan Jawa" },
-  { id: "banjarnegara", volcanoId: null, slug: "#banjarnegara-longsor", title: "Longsor Banjarnegara" },
+  { id: "merapi", volcanoId: "MER", hazardType: "gunung_api", slug: "#merapi-diy-jateng", title: "Merapi (DIY & Jateng)" },
+  { id: "lewotobi", volcanoId: "LEW", hazardType: "gunung_api", slug: "#lewotobi-florestimur", title: "Lewotobi (Flores Timur)" },
+  { id: "semeru", volcanoId: "SMR", hazardType: "gunung_api", slug: "#semeru-lumajang", title: "Semeru (Lumajang)" },
+  { id: "selatan-jawa", volcanoId: null, hazardType: "gempa_bumi", slug: "#selatan-jawa-gempa", title: "Gempa Selatan Jawa" },
+  { id: "banjarnegara", volcanoId: null, hazardType: "gerakan_tanah", slug: "#banjarnegara-longsor", title: "Longsor Banjarnegara" },
 ];
 
 export const DEFAULT_DISCUSSION_MESSAGES = {
@@ -125,6 +126,36 @@ export function validateChatMessage({ sender, kecamatan, category, text }) {
       sender: cleanSender,
       kecamatan: cleanKecamatan,
       category: cleanCategory,
+      text: cleanText,
+    },
+  };
+}
+
+export function validateReplyMessage({ sender, text }) {
+  const cleanSender = String(sender || "").trim();
+  const cleanText = String(text || "").trim();
+
+  if (cleanSender.length < 2) {
+    return { valid: false, error: "Isi nama Anda minimal 2 karakter sebelum membalas." };
+  }
+  if (cleanSender.length > 48) {
+    return { valid: false, error: "Nama maksimal 48 karakter." };
+  }
+  if (cleanText.length < 2) {
+    return { valid: false, error: "Tulis balasan minimal 2 karakter." };
+  }
+  if (cleanText.length > REPLY_MAX_LENGTH) {
+    return {
+      valid: false,
+      error: `Balasan melebihi batas ${REPLY_MAX_LENGTH} karakter.`,
+    };
+  }
+
+  return {
+    valid: true,
+    error: "",
+    payload: {
+      sender: cleanSender,
       text: cleanText,
     },
   };

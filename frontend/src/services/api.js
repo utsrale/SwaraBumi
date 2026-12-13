@@ -44,3 +44,8 @@ export function getLocationAwareness(lat, lng, signal) {
 export const WMS_PROXY_URL = API_BASE
   ? `${API_BASE}/api/geohazard/wms`
   : "/api/geohazard/wms";
+
+export function getWmsLegendUrl(layer) {
+  const path = `/api/geohazard/wms-legend?layer=${encodeURIComponent(layer)}`;
+  return API_BASE ? `${API_BASE}${path}` : path;
+}

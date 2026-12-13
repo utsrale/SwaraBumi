@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { formatDecimalId, formatWibTimestamp, haversineKm } from "../geo.js";
-import { validateChatMessage, CHAT_MAX_LENGTH } from "../chat.js";
+import {
+  CHAT_MAX_LENGTH,
+  REPLY_MAX_LENGTH,
+  validateChatMessage,
+  validateReplyMessage,
+} from "../chat.js";
 import {
   loadSessionCache,
   loadStorage,
+  loadTimedStorage,
   saveSessionCache,
   saveStorage,
+  saveTimedStorage,
 } from "../storage.js";
 import {
   describeActivityLevel,
@@ -189,6 +196,14 @@ describe("hazard timeline builder", () => {
       status_label: "Level II (Waspada)",
       occurred_at: "2026-12-10T18:20:00+07:00",
     },
+    {
+      id: "DIE",
+      name: "Dieng",
+      region: "Jawa Tengah",
+      level: 1,
+      status_label: "Level I (Normal)",
+      occurred_at: "2026-12-11T12:00:00+07:00",
+    },
   ];
   const sampleEarthquakes = [
     {
@@ -211,7 +226,7 @@ describe("hazard timeline builder", () => {
     },
   ];
 
-  it("groups events chronologically into Hari ini and Kemarin with prominence", () => {
+  it("groups only active events chronologically into Hari ini and Kemarin", () => {
     const groups = buildHazardTimeline({
       volcanoes: sampleVolcanoes,
       earthquakes: sampleEarthquakes,
@@ -224,12 +239,13 @@ describe("hazard timeline builder", () => {
       hazardFilter: "semua",
     });
 
+    const allIds = groups.flatMap((g) => g.items.map((i) => i.id));
+    expect(allIds).not.toContain("gunung-DIE");
+    expect(allIds).not.toContain("tsunami-status");
     expect(groups.map((g) => g.dateGroup)).toEqual(["Hari ini", "Kemarin"]);
     expect(groups[0].items[0].id).toBe("gempa-EQ-1");
     expect(groups[0].items[0].timeLabel).toBe("11:48");
     expect(groups[0].items[0].prominent).toBe(true);
-    expect(groups[0].items[2].id).toBe("tsunami-status");
-    expect(groups[0].items[2].prominent).toBe(false);
     expect(groups[1].items[0].id).toBe("gempa-EQ-4");
     expect(groups[1].items[0].prominent).toBe(false);
   });
@@ -282,6 +298,46 @@ describe("sessionStorage TTL cache", () => {
     nowSpy.mockReturnValue(1_000_000 + 300_001);
     expect(loadSessionCache(key, 300_000)).toBeNull();
     expect(window.sessionStorage.getItem(key)).toBeNull();
+
+    nowSpy.mockRestore();
+  });
+});
+
+describe("discussion reply validator", () => {
+  it("validates short reply messages and rejects invalid inputs", () => {
+    expect(
+      validateReplyMessage({ sender: "Budi", text: "Jalur sudah aman dilalui." })
+    ).toEqual({
+      valid: true,
+      error: "",
+      payload: { sender: "Budi", text: "Jalur sudah aman dilalui." },
+    });
+
+    expect(validateReplyMessage({ sender: "B", text: "Oke" }).valid).toBe(false);
+    expect(
+      validateReplyMessage({
+        sender: "Budi",
+        text: "x".repeat(REPLY_MAX_LENGTH + 1),
+      }).valid
+    ).toBe(false);
+  });
+});
+
+describe("localStorage timed cache", () => {
+  it("hydrates within maxAgeMs and evicts after expiry", () => {
+    const key = "swarabumi_test_timed_cache";
+    const nowSpy = vi.spyOn(Date, "now");
+    nowSpy.mockReturnValue(2_000_000);
+
+    expect(saveTimedStorage(key, { volcanoCount: 69 })).toBe(true);
+    nowSpy.mockReturnValue(2_000_000 + 120_000);
+    const loaded = loadTimedStorage(key, 3_600_000);
+    expect(loaded?.data).toEqual({ volcanoCount: 69 });
+    expect(loaded?.ageMs).toBe(120_000);
+
+    nowSpy.mockReturnValue(2_000_000 + 3_600_001);
+    expect(loadTimedStorage(key, 3_600_000)).toBeNull();
+    expect(window.localStorage.getItem(key)).toBeNull();
 
     nowSpy.mockRestore();
   });

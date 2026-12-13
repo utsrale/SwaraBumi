@@ -59,3 +59,44 @@ export function saveSessionCache(key, data) {
     return false;
   }
 }
+
+export function loadTimedStorage(key, maxAgeMs = 3600000) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) {
+      return null;
+    }
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== "number" ||
+      Date.now() - parsed.savedAt > maxAgeMs
+    ) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    return {
+      data: parsed.data ?? null,
+      savedAt: parsed.savedAt,
+      ageMs: Math.max(0, Date.now() - parsed.savedAt),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveTimedStorage(key, data) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) {
+      return false;
+    }
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({ savedAt: Date.now(), data })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}

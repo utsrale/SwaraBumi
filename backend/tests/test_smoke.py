@@ -372,3 +372,34 @@ def test_ensure_token_reuses_token_when_expired_at_is_midnight_or_past_acquired_
     client = MagmaClient()
     assert client._is_token_valid() is True
     assert asyncio.run(client.ensure_token()) == "tok-midnight-exp"
+
+
+def test_api_cache_persists_across_client_restart(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    api_cache_path = tmp_path / "api_cache.json"
+    monkeypatch.setattr(magma_module, "TOKEN_CACHE_PATH", tmp_path / "token_cache.json")
+    monkeypatch.setattr(magma_module, "API_CACHE_PATH", api_cache_path)
+    monkeypatch.setattr(settings, "use_mock_data", False)
+    monkeypatch.setattr(settings, "magma_cache_ttl_seconds", 300)
+
+    client1 = MagmaClient()
+    wrapped = client1._store_cache("volcanoes", [{"id": "MER", "name": "Merapi"}])
+    assert wrapped["data"][0]["id"] == "MER"
+    assert api_cache_path.exists()
+
+    # Fresh instance loads valid cache from disk
+    client2 = MagmaClient()
+    assert "volcanoes" in client2._cache
+    assert client2._is_cache_valid(client2._cache["volcanoes"]) is True
+
+    # Expired entry on disk is ignored
+    expired_iso = (datetime.now(timezone.utc) - timedelta(seconds=600)).isoformat()
+    api_cache_path.write_text(
+        json.dumps({"volcanoes": {"fetched_at": expired_iso, "data": []}}),
+        encoding="utf-8",
+    )
+    client3 = MagmaClient()
+    assert "volcanoes" not in client3._cache

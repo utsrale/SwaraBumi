@@ -24,6 +24,7 @@ from .config import settings
 MIN_LOGIN_INTERVAL_SECONDS = 3600  # Maksimal 1 permintaan login per jam
 MIN_POLL_INTERVAL_SECONDS = 3      # Larangan polling di bawah 3 detik
 TOKEN_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "token_cache.json"
+API_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "api_cache.json"
 
 LEVEL_LABELS: dict[int, str] = {
     1: "Level I (Normal)",
@@ -192,6 +193,7 @@ class MagmaClient:
         self._cache: dict[str, CacheEntry] = {}
         self._tile_cache: OrderedDict[tuple[Any, ...], CacheEntry] = OrderedDict()
         self._load_token_cache()
+        self._load_api_cache()
 
     def _get_login_lock(self) -> asyncio.Lock:
         loop = asyncio.get_running_loop()
@@ -234,6 +236,59 @@ class MagmaClient:
             TOKEN_CACHE_PATH.write_text(json.dumps(payload), encoding="utf-8")
         except OSError:
             pass
+
+    def _load_api_cache(self) -> None:
+        if settings.use_mock_data or not API_CACHE_PATH.exists():
+            return
+        try:
+            raw = json.loads(API_CACHE_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return
+        if not isinstance(raw, dict):
+            return
+        now_utc = datetime.now(timezone.utc)
+        now_mono = time.monotonic()
+        ttl = max(0, settings.magma_cache_ttl_seconds)
+        for cache_key, item in raw.items():
+            if not isinstance(item, dict) or "fetched_at" not in item:
+                continue
+            try:
+                fetched_at = datetime.fromisoformat(str(item["fetched_at"]))
+                if fetched_at.tzinfo is None:
+                    fetched_at = fetched_at.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            age_seconds = max(0.0, (now_utc - fetched_at).total_seconds())
+            if age_seconds < ttl:
+                self._cache[cache_key] = CacheEntry(
+                    data=item.get("data"),
+                    fetched_at=fetched_at,
+                    monotonic_ts=now_mono - age_seconds,
+                )
+
+    def _save_api_cache(self) -> None:
+        if settings.use_mock_data:
+            return
+        try:
+            API_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            payload: dict[str, Any] = {}
+            for key, entry in self._cache.items():
+                if self._is_cache_valid(entry):
+                    payload[key] = {
+                        "fetched_at": entry.fetched_at.isoformat(),
+                        "data": entry.data,
+                    }
+            API_CACHE_PATH.write_text(json.dumps(payload), encoding="utf-8")
+        except (OSError, TypeError, ValueError):
+            pass
+
+    def _store_cache(self, cache_key: str, data: Any) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        self._cache[cache_key] = CacheEntry(
+            data=data, fetched_at=now, monotonic_ts=time.monotonic()
+        )
+        self._save_api_cache()
+        return self._wrap_response(data, now, False)
 
     def _is_token_valid(self) -> bool:
         if not self._bearer_token:
@@ -422,11 +477,7 @@ class MagmaClient:
             items = raw_list if isinstance(raw_list, list) else raw_list.get("data", [])
             data = [_normalize_volcano(item) for item in items]
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
         """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
@@ -451,11 +502,7 @@ class MagmaClient:
             eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
             data = _build_geohazard_feed_from_v2(eq_rows)
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     async def get_volcano_history(
         self, volcano_code: str, days: int = 90
@@ -487,11 +534,7 @@ class MagmaClient:
                 vona_payload.get("data", []) if isinstance(vona_payload, dict) else [],
             )
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
         """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
@@ -516,11 +559,7 @@ class MagmaClient:
             eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
             data = _build_geohazard_feed_from_v2(eq_rows)
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     async def get_hazard_events(self, days: int = 30) -> dict[str, Any]:
         """Fetch earthquake & tsunami events for spatial density mapping."""
@@ -546,11 +585,7 @@ class MagmaClient:
                 eq_payload.get("data", []) if isinstance(eq_payload, dict) else [],
             )
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
         """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
@@ -575,11 +610,7 @@ class MagmaClient:
             eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
             data = _build_geohazard_feed_from_v2(eq_rows)
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     async def get_location_awareness(self, lat: float, lng: float) -> dict[str, Any]:
         """Query public Geospatial API for geohazard awareness at a coordinate."""
@@ -603,11 +634,7 @@ class MagmaClient:
                 params={"lat": lat, "lng": lng},
             )
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
         """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
@@ -632,11 +659,7 @@ class MagmaClient:
             eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
             data = _build_geohazard_feed_from_v2(eq_rows)
 
-        now = datetime.now(timezone.utc)
-        self._cache[cache_key] = CacheEntry(
-            data=data, fetched_at=now, monotonic_ts=time.monotonic()
-        )
-        return self._wrap_response(data, now, False)
+        return self._store_cache(cache_key, data)
 
     def get_wms_last_updated_iso(self) -> str | None:
         """Return ISO UTC timestamp of the newest non-expired cached WMS tile."""
@@ -708,6 +731,48 @@ class MagmaClient:
             if len(self._tile_cache) > _MAX_WMS_TILE_CACHE:
                 self._tile_cache.popitem(last=False)
         return tile_bytes, entry.fetched_at, False
+
+    async def get_wms_legend(self, layer: str) -> tuple[bytes, datetime, bool]:
+        """Fetch and cache official GeoServer WMS GetLegendGraphic PNG from PVMBG."""
+        cache_key = ("legend", layer)
+        ttl = max(0, settings.wms_tile_cache_ttl_seconds)
+        now_mono = time.monotonic()
+        cached = self._tile_cache.get(cache_key)
+        if cached is not None:
+            if ttl > 0 and (now_mono - cached.monotonic_ts) < ttl:
+                self._tile_cache.move_to_end(cache_key)
+                return cached.data, cached.fetched_at, True
+            self._tile_cache.pop(cache_key, None)
+
+        wms_params = {
+            "service": "WMS",
+            "request": "GetLegendGraphic",
+            "format": "image/png",
+            "transparent": "true",
+            "layer": layer,
+        }
+        base_url = settings.magma_api_base_url.rstrip("/") + "/"
+        async with httpx.AsyncClient(
+            base_url=base_url,
+            timeout=20.0,
+        ) as client:
+            response = await client.get(
+                "api/public/geohazard/map-layer/wms",
+                params=wms_params,
+            )
+            response.raise_for_status()
+            legend_bytes = response.content
+
+        entry = CacheEntry(
+            data=legend_bytes,
+            fetched_at=datetime.now(timezone.utc),
+            monotonic_ts=time.monotonic(),
+        )
+        if ttl > 0:
+            self._tile_cache[cache_key] = entry
+            if len(self._tile_cache) > _MAX_WMS_TILE_CACHE:
+                self._tile_cache.popitem(last=False)
+        return legend_bytes, entry.fetched_at, False
 
 
 def _parse_magma_datetime(value: str) -> datetime | None:
