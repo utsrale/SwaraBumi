@@ -6,6 +6,7 @@ Owner: Orang 1 (Backend & API Proxy).
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import logging
 import re
 from typing import Any
 
@@ -30,6 +31,10 @@ from .stats_timeseries import (
 )
 
 VOLCANO_ID_PATTERN = re.compile(r"^[A-Z0-9_-]{2,12}$")
+
+# Prevent httpx from logging full login URLs (which contain app_id and secret_key).
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 app = FastAPI(
     title="Pola Gunung API",
