@@ -120,6 +120,8 @@ async def get_volcano_analytics(volcano_id: str) -> dict[str, Any]:
 
     zscore = compute_zscore_percentile(history.get("daily_quakes", []))
     control_chart = compute_control_chart(history.get("daily_quakes", []))
+    control_chart["raw_series"] = history.get("daily_quakes", [])
+    control_chart["dates"] = history.get("daily_dates", [])
     kaplan_meier = compute_kaplan_meier(history.get("status_history", []))
     correlation = compute_inter_volcano_correlation(
         history.get("neighbor_series", {})

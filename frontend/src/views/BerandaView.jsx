@@ -268,46 +268,127 @@ export default function BerandaView({
     };
   }, [theme]);
 
+  const formatShortDateId = (raw, idx) => {
+    const match = typeof raw === "string" ? raw.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+    if (!match) return `Hari ${idx + 1}`;
+    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const monthName = months[Number(match[2]) - 1];
+    return monthName ? `${Number(match[3])} ${monthName}` : `Hari ${idx + 1}`;
+  };
+
+  const formatFullDateId = (raw, idx) => {
+    const match = typeof raw === "string" ? raw.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+    if (!match) return `Hari ${idx + 1}`;
+    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const monthName = months[Number(match[2]) - 1];
+    return monthName ? `${Number(match[3])} ${monthName} ${match[1]}` : `Hari ${idx + 1}`;
+  };
+
+  const formatDecimalId = (num) =>
+    Number(num).toLocaleString("id-ID", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+
   const trendOption = useMemo(() => {
     const cc = analytics?.analytics?.control_chart;
-    const seriesData = cc?.ewma_series || [];
-    const labels = seriesData.map((_, idx) => `H-${seriesData.length - idx}`);
+    const ewmaSeries = cc?.ewma_series || [];
+    const rawSeries = cc?.raw_series || [];
+    const dates = cc?.dates || [];
+    const ucl = cc?.ucl;
+    const labels = ewmaSeries.map((_, idx) => formatShortDateId(dates[idx], idx));
+    const maxVal = Math.max(0, ...ewmaSeries, ...rawSeries, ucl ?? 0);
+    const yMax = maxVal > 0 ? Math.ceil((maxVal * 1.15) / 5) * 5 : undefined;
+
     return {
       backgroundColor: "transparent",
-      tooltip: { trigger: "axis" },
-      grid: { left: 42, right: 78, top: 24, bottom: 28 },
+      legend: {
+        top: 0,
+        left: 0,
+        textStyle: { color: chartColors.muted, fontSize: 11 },
+        itemWidth: 12,
+        itemHeight: 8,
+      },
+      tooltip: {
+        trigger: "axis",
+        formatter: (params) => {
+          if (!Array.isArray(params) || params.length === 0) return "";
+          const idx = params[0].dataIndex ?? 0;
+          const title = formatFullDateId(dates[idx], idx);
+          const lines = [`<div style="font-weight:700;margin-bottom:4px">${title}</div>`];
+          const rawVal = rawSeries[idx];
+          if (rawVal != null) {
+            lines.push(
+              `<div>Gempa Harian: <b>${Math.round(rawVal).toLocaleString("id-ID")} kejadian</b></div>`
+            );
+          }
+          const ewmaVal = ewmaSeries[idx];
+          if (ewmaVal != null) {
+            lines.push(
+              `<div>Tren EWMA: <b>${formatDecimalId(ewmaVal)} kejadian/hari</b></div>`
+            );
+          }
+          if (ucl != null) {
+            lines.push(
+              `<div style="color:${chartColors.awas}">Batas Biasa (UCL): <b>${formatDecimalId(ucl)} kejadian/hari</b></div>`
+            );
+          }
+          return lines.join("");
+        },
+      },
+      grid: { left: 46, right: 98, top: 40, bottom: 28 },
       xAxis: {
         type: "category",
         data: labels,
-        axisLabel: { color: chartColors.muted, fontSize: 12 },
+        axisLabel: { color: chartColors.muted, fontSize: 11 },
         axisLine: { lineStyle: { color: chartColors.line } },
       },
       yAxis: {
         type: "value",
+        min: 0,
+        max: yMax,
+        name: "Kejadian/hari",
+        nameTextStyle: { color: chartColors.muted, fontSize: 11, align: "left" },
         axisLabel: { color: chartColors.muted, fontSize: 12 },
         splitLine: { lineStyle: { color: chartColors.line } },
       },
       series: [
         {
-          name: "Aktivitas Harian",
+          name: "Gempa Harian",
+          type: "bar",
+          data: rawSeries,
+          barMaxWidth: 16,
+          itemStyle: {
+            color: chartColors.accent,
+            opacity: 0.22,
+            borderRadius: [4, 4, 0, 0],
+          },
+        },
+        {
+          name: "Tren EWMA",
           type: "line",
           smooth: true,
-          data: seriesData,
+          data: ewmaSeries,
           lineStyle: { color: chartColors.accent, width: 2.5 },
           itemStyle: { color: chartColors.accent },
           markLine: {
             silent: true,
             symbol: "none",
-            data: cc?.ucl != null
-              ? [
-                  {
-                    yAxis: cc.ucl,
-                    name: "Batas Biasa",
-                    lineStyle: { color: chartColors.awas, type: "dashed" },
-                    label: { formatter: "Batas Biasa", color: chartColors.awas },
-                  },
-                ]
-              : [],
+            data:
+              ucl != null
+                ? [
+                    {
+                      yAxis: ucl,
+                      name: "Batas Biasa",
+                      lineStyle: { color: chartColors.awas, type: "dashed" },
+                      label: {
+                        formatter: () => `Batas Biasa (${formatDecimalId(ucl)})`,
+                        color: chartColors.awas,
+                        fontSize: 11,
+                      },
+                    },
+                  ]
+                : [],
           },
         },
       ],
@@ -511,12 +592,12 @@ export default function BerandaView({
 
             {analytics?.analytics?.control_chart?.ewma_series?.length > 0 && (
               <div className="pt-1">
-                <EChartBox option={trendOption} height={210} />
+                <EChartBox option={trendOption} height={225} />
               </div>
             )}
 
             <p className="text-xs text-[var(--muted)]">
-              Grafik menunjukkan garis rata-rata harian dibandingkan batas kebiasaan gunung ini ({zscore?.sample_size ?? 0} hari terakhir). Bukan prakiraan dan bukan pengganti status resmi PVMBG.
+              Batang menunjukkan jumlah gempa vulkanik harian (bulat), garis gelap menunjukkan tren rata-rata tertimbang (EWMA), dan garis putus-putus merah adalah batas biasa (UCL) dalam {zscore?.sample_size ?? 0} hari terakhir. Bukan prakiraan dan bukan pengganti status resmi PVMBG.
             </p>
           </section>
 

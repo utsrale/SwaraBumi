@@ -738,6 +738,7 @@ def _build_history_from_v2(
     code: str, var_rows: list[dict[str, Any]], vona_rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
     daily_quakes: list[int] = []
+    daily_dates: list[str] = []
     status_runs: list[dict[str, Any]] = []
 
     ordered_rows = sorted(
@@ -749,6 +750,7 @@ def _build_history_from_v2(
         laporan = row.get("laporan_terakhir") or {}
         gempa = laporan.get("gempa") or {}
         daily_quakes.append(parse_var_quake_count(gempa.get("deskripsi")))
+        daily_dates.append(str(laporan.get("tanggal") or ""))
 
         level = (row.get("gunung_api") or {}).get("status")
         if level is not None:
@@ -789,6 +791,7 @@ def _build_history_from_v2(
     return {
         "volcano_id": code,
         "daily_quakes": daily_quakes,
+        "daily_dates": daily_dates,
         "status_history": status_runs,
         "vona_records": vona_records,
         "neighbor_series": {},
@@ -865,12 +868,19 @@ def _mock_volcanoes() -> list[dict[str, Any]]:
 
 
 def _mock_volcano_history(volcano_id: str) -> dict[str, Any]:
+    daily_quakes = [
+        12, 14, 11, 15, 13, 16, 18, 14, 12, 17,
+        19, 15, 14, 21, 22, 18, 20, 25, 29, 34,
+    ]
+    today = datetime.now(timezone.utc).date()
+    daily_dates = [
+        (today - timedelta(days=len(daily_quakes) - 1 - idx)).isoformat()
+        for idx in range(len(daily_quakes))
+    ]
     return {
         "volcano_id": volcano_id,
-        "daily_quakes": [
-            12, 14, 11, 15, 13, 16, 18, 14, 12, 17,
-            19, 15, 14, 21, 22, 18, 20, 25, 29, 34,
-        ],
+        "daily_quakes": daily_quakes,
+        "daily_dates": daily_dates,
         "status_history": [
             {"level": 2, "duration_days": 45, "observed": True},
             {"level": 3, "duration_days": 28, "observed": False},
