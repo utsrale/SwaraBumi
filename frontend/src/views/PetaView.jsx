@@ -94,11 +94,11 @@ const LAYER_LEGENDS = {
   "pmbgi:krb_tsunami_indonesia": {
     title: "KRB Tsunami (resmi PVMBG)",
     interpretation:
-      "Zona pesisir rawan landaan tsunami berdasarkan potensi tinggi gelombang/genangan dari rendah (biru) hingga tinggi (merah).",
+      "Zona pesisir rawan landaan tsunami berdasarkan potensi tinggi gelombang/genangan: hijau (rendah), kuning (menengah), hingga magenta (tinggi).",
     items: [
-      { color: "#00ffff", label: "Rendah", desc: "Pesisir terdampak ringan (< 1 m)" },
+      { color: "#00ff00", label: "Rendah", desc: "Pesisir terdampak ringan (< 1 m)" },
       { color: "#ffff00", label: "Menengah", desc: "Pesisir rawan genangan (1–3 m)" },
-      { color: "#ef4444", label: "Tinggi", desc: "Zona evakuasi prioritas (> 3 m)" },
+      { color: "#ff00ff", label: "Tinggi", desc: "Zona evakuasi prioritas (> 3 m)" },
     ],
   },
   "pmbgi:peta_potensi_tsunami_indonesia": {
