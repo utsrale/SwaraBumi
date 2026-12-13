@@ -515,6 +515,7 @@ export default function App() {
 
           {!loading &&
             error &&
+            !volcanoList &&
             activeTab !== "panduan" &&
             activeTab !== "diskusi" &&
             activeTab !== "menu" && (
@@ -525,7 +526,28 @@ export default function App() {
               />
             )}
 
-          {(!loading || volcanoList) && !error && activeTab === "beranda" && (
+          {error &&
+            volcanoList &&
+            (activeTab === "beranda" || activeTab === "peta") && (
+              <div className="px-4 sm:px-6 pt-3">
+                <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface-subtle)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+                  <span>
+                    Menampilkan data terakhir tersimpan — pembaruan server
+                    sementara tertunda.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRefresh}
+                    className="px-3 py-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] font-bold text-[var(--ink)] hover:border-[var(--accent)]"
+                  >
+                    Coba lagi
+                  </button>
+                </div>
+              </div>
+            )}
+
+          {(Boolean(volcanoList) || (!loading && !error)) &&
+            activeTab === "beranda" && (
             <BerandaView
               volcanoes={volcanoList?.data || []}
               geohazards={geohazardsFeed?.data || null}
@@ -550,7 +572,8 @@ export default function App() {
             />
           )}
 
-          {(!loading || volcanoList) && !error && activeTab === "peta" && (
+          {(Boolean(volcanoList) || (!loading && !error)) &&
+            activeTab === "peta" && (
             <PetaView
               volcanoes={volcanoList?.data || []}
               geohazards={geohazardsFeed?.data || null}
