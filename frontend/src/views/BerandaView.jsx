@@ -27,12 +27,6 @@ import {
 import { buildHazardTimeline } from "../utils/timeline.js";
 
 const RADIUS_OPTIONS = [50, 100, 250];
-const HAZARD_FILTER_LABELS = {
-  gunung_api: "Gunung api",
-  gempa_bumi: "Gempa bumi",
-  tsunami: "Tsunami",
-  gerakan_tanah: "Gerakan tanah",
-};
 
 function BackHeader({ title, subtitle, onBack }) {
   return (
@@ -80,7 +74,6 @@ export default function BerandaView({
   onOpenDiskusi,
 }) {
   const [scope, setScope] = useState("nasional");
-  const [hazardFilter, setHazardFilter] = useState("semua");
   const [subview, setSubview] = useState(null); // null | "daftar" | "gunung" | "gempa" | "tsunami" | "longsor"
   const [selectedQuake, setSelectedQuake] = useState(null);
   const [selectedLandslide, setSelectedLandslide] = useState(null);
@@ -177,7 +170,7 @@ export default function BerandaView({
         earthquakes: enrichedEarthquakes,
         tsunami: tsunamiInfo,
         landslides: enrichedLandslides,
-        hazardFilter,
+        hazardFilter: "semua",
         scope,
       }),
     [
@@ -185,7 +178,6 @@ export default function BerandaView({
       enrichedEarthquakes,
       tsunamiInfo,
       enrichedLandslides,
-      hazardFilter,
       scope,
     ]
   );
@@ -1137,40 +1129,28 @@ export default function BerandaView({
         </section>
       )}
 
-      {/* 4 Interactive Hazard Summary Cards */}
+      {/* 4 Hazard Summary Cards */}
       <section aria-label="Ringkasan 4 bahaya geologi">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {hazardSummary.map((card) => {
-            const active = hazardFilter === card.id;
-            return (
-              <button
-                key={card.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() =>
-                  setHazardFilter((prev) => (prev === card.id ? "semua" : card.id))
-                }
-                className={`text-left rounded-[16px] border p-3.5 flex items-start gap-3 transition-colors min-w-0 ${
-                  active
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)]/50 ring-1 ring-[var(--accent)]"
-                    : "border-[var(--line)] bg-[var(--surface)] hover:border-[var(--line-strong)]"
-                }`}
-              >
-                <HazardIconTile type={card.id} />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-[var(--muted)] truncate">
-                    {card.label}
-                  </div>
-                  <div className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug truncate mt-0.5">
-                    {card.value}
-                  </div>
-                  <div className="text-xs text-[var(--muted)] truncate mt-0.5">
-                    {card.sublabel}
-                  </div>
+          {hazardSummary.map((card) => (
+            <div
+              key={card.id}
+              className="text-left rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-3.5 flex items-start gap-3 min-w-0"
+            >
+              <HazardIconTile type={card.id} />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-[var(--muted)] truncate">
+                  {card.label}
                 </div>
-              </button>
-            );
-          })}
+                <div className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug truncate mt-0.5">
+                  {card.value}
+                </div>
+                <div className="text-xs text-[var(--muted)] truncate mt-0.5">
+                  {card.sublabel}
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -1187,36 +1167,20 @@ export default function BerandaView({
                 {totalTimelineItems}
               </span>
             </div>
-            {hazardFilter === "semua" ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
-                Semua bencana
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setHazardFilter("semua")}
-                className="px-3 py-1 min-h-[32px] rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent-hover)]"
-              >
-                {HAZARD_FILTER_LABELS[hazardFilter]} · Tampilkan semua
-              </button>
-            )}
+            <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
+              Semua bencana
+            </span>
           </div>
 
           {/* Chronological 4-Hazard Vertical Timeline */}
           <section aria-label="Linimasa kejadian geologi" className="space-y-4">
             {timelineGroups.length === 0 ? (
               <EmptyState
-                title={
-                  hazardFilter === "tsunami"
-                    ? "Tidak ada peringatan tsunami aktif"
-                    : "Tidak ada kejadian aktif saat ini"
-                }
+                title="Tidak ada kejadian aktif saat ini"
                 description={
-                  hazardFilter === "tsunami"
-                    ? "Pantauan tsunami PVMBG saat ini dalam kondisi aman."
-                    : scope === "sekitar"
-                      ? `Tidak ada kejadian aktif tercatat dalam radius ${radiusKm} km untuk kategori ini.`
-                      : "Tidak ada kejadian aktif yang tercatat pada kategori yang dipilih."
+                  scope === "sekitar"
+                    ? `Tidak ada kejadian aktif tercatat dalam radius ${radiusKm} km.`
+                    : "Tidak ada kejadian aktif yang tercatat saat ini."
                 }
               />
             ) : (
@@ -1397,7 +1361,7 @@ export default function BerandaView({
 
             <button
               type="button"
-              onClick={() => onOpenPeta(hazardFilter)}
+              onClick={() => onOpenPeta("semua")}
               className="w-full min-h-[44px] px-4 rounded-[10px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
             >
               <span>Cek posisi di Peta KRB</span>
