@@ -12,7 +12,7 @@
 | Bahan Pengumpulan | Lokasi / Tautan |
 | :--- | :--- |
 | **Link Aplikasi Online** | https://swarabumi.web.id (API Docs: https://swarabumi-production.up.railway.app/docs) |
-| **Demonstrasi Aplikasi (Aturan 6.4)** | *(Isi URL video Google Drive / dokumen demo; pastikan akses "Anyone with the link can view")* |
+| **Demonstrasi Aplikasi (Aturan 6.4)** | https://drive.google.com/file/d/18uTKMThxmm9IMOWFv4jFeZE8pL7HKXcg/view?usp=drive_link |
 | **Dokumentasi Singkat Aplikasi** | Lihat bagian [Fitur Utama](#fitur-utama), [Arsitektur & Kepatuhan](#arsitektur--kepatuhan-open-source), dan [Cara Menjalankan](#cara-menjalankan-secara-lokal) di bawah |
 | **Source Code Backend (FastAPI)** | [`backend/`](backend/) |
 | **Source Code Frontend (React + Vite)** | [`frontend/`](frontend/) |
