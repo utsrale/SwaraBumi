@@ -289,3 +289,62 @@ def test_ensure_token_respects_retry_after_429(
     next_status[0] = 200
     assert asyncio.run(client.ensure_token()) == "tok-after-backoff"
     assert login_calls[0] == 2
+
+
+def test_ensure_token_strips_credentials_and_detects_waf_html(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(magma_module, "TOKEN_CACHE_PATH", tmp_path / "token_cache.json")
+    monkeypatch.setattr(settings, "magma_app_id", "  app_with_space \n")
+    monkeypatch.setattr(settings, "magma_secret_key", "\tsecret_with_newline\r\n")
+
+    captured_params: list[dict[str, str]] = []
+    return_waf = [True]
+
+    class _FakeWafOrOkResponse:
+        def __init__(self, waf: bool) -> None:
+            self.status_code = 200
+            self.headers = {"Content-Type": "text/html" if waf else "application/json"}
+            self.text = (
+                "<html><head><title>Request Rejected</title></head><body>Mohon Maaf</body></html>"
+                if waf
+                else '{"token": "tok-clean"}'
+            )
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, str]:
+            return {"token": "tok-clean", "expired_at": "2099-01-01 00:00:00"}
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def post(self, url: str, params: dict) -> _FakeWafOrOkResponse:
+            captured_params.append(dict(params))
+            return _FakeWafOrOkResponse(return_waf[0])
+
+    monkeypatch.setattr(magma_module.httpx, "AsyncClient", _FakeAsyncClient)
+
+    client = MagmaClient()
+    with pytest.raises(RuntimeError, match="Request Rejected"):
+        asyncio.run(client.ensure_token())
+
+    assert captured_params[0] == {
+        "app_id": "app_with_space",
+        "secret_key": "secret_with_newline",
+    }
+
+    # Test valid JSON after clearing backoff
+    client2 = MagmaClient()
+    client2._last_login_epoch = 0.0
+    client2._next_login_allowed_epoch = 0.0
+    return_waf[0] = False
+    assert asyncio.run(client2.ensure_token()) == "tok-clean"

@@ -284,7 +284,9 @@ class MagmaClient:
                     f"Batas autentikasi MAGMA tercapai. Coba login kembali dalam {wait_seconds} detik."
                 )
 
-            if not settings.magma_app_id or not settings.magma_secret_key:
+            app_id = settings.magma_app_id.strip()
+            secret_key = settings.magma_secret_key.strip()
+            if not app_id or not secret_key:
                 raise RuntimeError(
                     "MAGMA_APP_ID dan MAGMA_SECRET_KEY belum dikonfigurasi di .env."
                 )
@@ -310,8 +312,8 @@ class MagmaClient:
                 response = await client.post(
                     "api/login/stakeholder",
                     params={
-                        "app_id": settings.magma_app_id,
-                        "secret_key": settings.magma_secret_key,
+                        "app_id": app_id,
+                        "secret_key": secret_key,
                     },
                 )
 
@@ -329,6 +331,16 @@ class MagmaClient:
                 wait_seconds = self._seconds_until_next_login()
                 raise RuntimeError(
                     f"Batas autentikasi MAGMA tercapai (HTTP 429). Coba login kembali dalam {wait_seconds} detik."
+                )
+
+            content_type = (response.headers.get("Content-Type") or "").lower()
+            body_text = getattr(response, "text", "") or ""
+            if "request rejected" in body_text.lower() or (
+                content_type and "json" not in content_type and "<html" in body_text.lower()
+            ):
+                self._save_token_cache(self._bearer_token, expired_iso)
+                raise RuntimeError(
+                    "Permintaan login ditolak WAF MAGMA (Request Rejected). Cek IP server, rate limit 1x/jam, atau kredensial."
                 )
 
             if response.status_code >= 400:
