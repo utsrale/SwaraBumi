@@ -528,14 +528,20 @@ export default function BerandaView({
             {dominantWind ? (
               <>
                 <p className="text-xs text-[var(--ink)]">
-                  Angin paling sering membawa abu ke arah{" "}
-                  <strong>{dominantWind.label}</strong>
-                  {vona?.mean_ash_height_m != null
-                    ? ` dengan rata-rata tinggi kolom abu ${formatDecimalId(
-                        vona.mean_ash_height_m,
-                        0
-                      )} meter.`
-                    : "."}
+                  {vona?.mean_ash_height_m > 0 ? (
+                    <>
+                      Angin paling sering membawa abu ke arah{" "}
+                      <strong>{dominantWind.label}</strong> dengan rata-rata
+                      tinggi kolom abu{" "}
+                      {formatDecimalId(vona.mean_ash_height_m, 0)} meter.
+                    </>
+                  ) : (
+                    <>
+                      Arah angin harian tercatat paling sering menuju{" "}
+                      <strong>{dominantWind.label}</strong> (berdasarkan laporan
+                      klimatologi PVMBG; belum ada laporan awan abu VONA).
+                    </>
+                  )}
                 </p>
                 {wind?.sectors && Object.keys(wind.sectors).length > 0 && (
                   <EChartBox option={windRoseOption} height={220} />

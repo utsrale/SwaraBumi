@@ -425,3 +425,23 @@ def test_build_history_from_v2_orders_chronologically() -> None:
     history = magma_module._build_history_from_v2("MER", newest_first_rows, [])
     assert history["daily_quakes"] == [10, 27]
     assert history["status_history"] == [{"level": 3, "duration_days": 2, "observed": False}]
+
+
+def test_build_history_from_v2_falls_back_to_climatology_wind() -> None:
+    var_rows = [
+        {
+            "gunung_api": {"status": 3},
+            "laporan_terakhir": {
+                "tanggal": "2026-12-13",
+                "klimatologi": {
+                    "deskripsi": "Cuaca berawan hingga mendung, angin tenang ke arah barat."
+                },
+                "gempa": {"deskripsi": []},
+            },
+        }
+    ]
+    vona_rows = [{"vch_asl": 0, "vch_other": "", "issued_utc": "2026-12-01T00:00:00Z"}]
+    history = magma_module._build_history_from_v2("MER", var_rows, vona_rows)
+    wind_dirs = [rec["wind_dir"] for rec in history["vona_records"] if rec["wind_dir"]]
+    assert wind_dirs == ["W"]
+    assert history["vona_records"][0]["ash_height_m"] is None

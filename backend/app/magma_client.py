@@ -838,12 +838,28 @@ def _build_history_from_v2(
 
     vona_records = [
         {
-            "ash_height_m": row.get("vch_asl"),
+            "ash_height_m": (
+                row.get("vch_asl") if (row.get("vch_asl") or 0) > 0 else None
+            ),
             "wind_dir": parse_wind_direction(row.get("vch_other")),
             "issued_utc": row.get("issued_utc"),
         }
         for row in vona_rows
     ]
+
+    if not any(rec.get("wind_dir") for rec in vona_records):
+        for row in ordered_rows:
+            laporan = row.get("laporan_terakhir") or {}
+            klimatologi = laporan.get("klimatologi") or {}
+            wind_dir = parse_wind_direction(klimatologi.get("deskripsi"))
+            if wind_dir:
+                vona_records.append(
+                    {
+                        "ash_height_m": None,
+                        "wind_dir": wind_dir,
+                        "issued_utc": laporan.get("tanggal"),
+                    }
+                )
 
     return {
         "volcano_id": code,
