@@ -49,3 +49,50 @@ export function getWmsLegendUrl(layer) {
   const path = `/api/geohazard/wms-legend?layer=${encodeURIComponent(layer)}`;
   return API_BASE ? `${API_BASE}${path}` : path;
 }
+
+export function getSpatialLisa(params = {}, signal) {
+  const qs = new URLSearchParams({
+    days: String(params.days ?? 30),
+    min_mag: String(params.minMag ?? 4.0),
+    weight_type: String(params.weightType ?? "knn"),
+    k: String(params.k ?? 6),
+    distance_km: String(params.distanceKm ?? 350),
+    grid_deg: String(params.gridDeg ?? 1.5),
+  });
+  return fetchJson(`/api/spatial/lisa?${qs.toString()}`, signal);
+}
+
+export function getSpatialSeismicity(params = {}, signal) {
+  const qs = new URLSearchParams({
+    days: String(params.days ?? 30),
+    min_mag: String(params.minMag ?? 3.5),
+  });
+  return fetchJson(`/api/spatial/seismicity?${qs.toString()}`, signal);
+}
+
+export function getAiAnomalies(params = {}, signal) {
+  const qs = new URLSearchParams({
+    days: String(params.days ?? 30),
+    min_mag: String(params.minMag ?? 3.5),
+    contamination: String(params.contamination ?? 0.08),
+  });
+  return fetchJson(`/api/ai/anomalies?${qs.toString()}`, signal);
+}
+
+export function getAiRiskAssessment(lat, lng, signal) {
+  const qs = new URLSearchParams({
+    lat: String(Number(lat).toFixed(4)),
+    lng: String(Number(lng).toFixed(4)),
+  });
+  return fetchJson(`/api/ai/risk-assessment?${qs.toString()}`, signal);
+}
+
+export function getSpatialExportUrl(format = "geojson", days = 30, minMag = 4.0) {
+  const qs = new URLSearchParams({
+    format,
+    days: String(days),
+    min_mag: String(minMag),
+  });
+  const path = `/api/spatial/export?${qs.toString()}`;
+  return API_BASE ? `${API_BASE}${path}` : path;
+}

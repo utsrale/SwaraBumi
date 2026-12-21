@@ -5,7 +5,11 @@ Owner: Orang 1 (Backend & API Proxy).
 
 from __future__ import annotations
 
+import asyncio
+import csv
 from datetime import datetime, timezone
+import io
+import json
 import logging
 import re
 from typing import Any
@@ -15,8 +19,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import httpx
 
+from .ai_engine import (
+    build_deterministic_brief,
+    build_markdown_report,
+    compute_location_risk,
+    detect_seismic_anomalies,
+)
 from .config import settings
 from .magma_client import get_wms_catalog, is_allowed_wms_layer, magma_client
+from .open_data_hub import open_data_hub
+from .spatial_analytics import compute_lisa_analysis, compute_seismic_eda
 from .stats_spatial import (
     analyze_vona_distribution,
     build_citizen_summary,
@@ -37,12 +49,12 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 app = FastAPI(
-    title="Pola Gunung API",
+    title="SwaraBumi v2 — Open Geo-Intelligence & Spatial AI API",
     description=(
-        "Backend proxy dan analisis statistik deskriptif aktivitas gunung api "
-        "berbasis data MAGMA Indonesia, PVMBG."
+        "Platform geo-intelligence kebencanaan multi-sumber terbuka (BMKG, USGS, "
+        "Open-Meteo, PVMBG Public/WMS) dengan Spatial Analytics & Local AI/ML."
     ),
-    version="0.1.0",
+    version="2.0.0",
 )
 
 _allowed_origins = [
@@ -62,6 +74,7 @@ app.add_middleware(
         "X-Tile-Updated-At",
         "X-Tile-Cache",
         "X-Tile-TTL-Seconds",
+        "Content-Disposition",
     ],
 )
 
@@ -298,5 +311,180 @@ async def proxy_geohazard_wms_legend(
             "X-Tile-Updated-At": fetched_at.isoformat(),
             "X-Tile-Cache": "HIT" if from_cache else "MISS",
             "X-Tile-TTL-Seconds": str(settings.wms_tile_cache_ttl_seconds),
+        },
+    )
+
+
+@app.get("/api/spatial/lisa")
+async def get_spatial_lisa(
+    days: int = Query(30, ge=7, le=120),
+    min_mag: float = Query(4.0, ge=2.5, le=6.5),
+    weight_type: str = Query("knn", pattern=r"^(knn|distance_band)$"),
+    k: int = Query(6, ge=2, le=12),
+    distance_km: float = Query(350.0, ge=100.0, le=1000.0),
+    grid_deg: float = Query(1.5, ge=0.5, le=3.0),
+) -> dict[str, Any]:
+    """Run Global Moran's I and Local LISA Hotspot analysis over Indonesia seismic grid."""
+    usgs_resp = await open_data_hub.get_usgs_earthquakes(days=days, min_magnitude=min_mag)
+    lisa = compute_lisa_analysis(
+        usgs_resp["data"],
+        weight_type=weight_type,
+        k=k,
+        distance_km=distance_km,
+        grid_deg=grid_deg,
+    )
+    return {
+        "source": settings.official_source,
+        "updated_at": usgs_resp["updated_at"],
+        "is_stale": usgs_resp["is_stale"],
+        "days": days,
+        "min_mag": min_mag,
+        **lisa,
+    }
+
+
+@app.get("/api/spatial/seismicity")
+async def get_spatial_seismicity(
+    days: int = Query(30, ge=7, le=120),
+    min_mag: float = Query(3.5, ge=2.5, le=6.5),
+) -> dict[str, Any]:
+    """Return Gutenberg-Richter b-value, depth breakdown, and daily EWMA/CUSUM EDA."""
+    usgs_resp = await open_data_hub.get_usgs_earthquakes(days=days, min_magnitude=min_mag)
+    eda = compute_seismic_eda(usgs_resp["data"], days=days)
+    return {
+        "source": settings.official_source,
+        "updated_at": usgs_resp["updated_at"],
+        "is_stale": usgs_resp["is_stale"],
+        "days": days,
+        "min_mag": min_mag,
+        **eda,
+    }
+
+
+@app.get("/api/ai/anomalies")
+async def get_ai_anomalies(
+    days: int = Query(30, ge=7, le=120),
+    min_mag: float = Query(3.5, ge=2.5, le=6.5),
+    contamination: float = Query(0.08, ge=0.02, le=0.25),
+) -> dict[str, Any]:
+    """Detect multivariate seismic anomalies via local scikit-learn IsolationForest."""
+    usgs_resp = await open_data_hub.get_usgs_earthquakes(days=days, min_magnitude=min_mag)
+    result = detect_seismic_anomalies(usgs_resp["data"], contamination=contamination)
+    return {
+        "source": settings.official_source,
+        "updated_at": usgs_resp["updated_at"],
+        "is_stale": usgs_resp["is_stale"],
+        "days": days,
+        "min_mag": min_mag,
+        **result,
+    }
+
+
+@app.get("/api/ai/risk-assessment")
+async def get_ai_risk_assessment(
+    lat: float = Query(-7.7956, ge=-15.0, le=10.0),
+    lng: float = Query(110.3695, ge=90.0, le=145.0),
+) -> dict[str, Any]:
+    """Compute explainable multi-hazard location risk & deterministic AI brief."""
+    pvmbg_resp, usgs_resp, weather_resp = await asyncio.gather(
+        open_data_hub.get_pvmbg_location(lat=lat, lng=lng),
+        open_data_hub.get_usgs_earthquakes(days=30, min_magnitude=3.5),
+        open_data_hub.get_weather_risk(lat=lat, lng=lng),
+    )
+    risk = compute_location_risk(
+        lat=lat,
+        lng=lng,
+        pvmbg_location=pvmbg_resp["data"],
+        usgs_events=usgs_resp["data"],
+        weather=weather_resp["data"],
+    )
+    lisa = compute_lisa_analysis(usgs_resp["data"])
+    anom = detect_seismic_anomalies(usgs_resp["data"])
+    brief = build_deterministic_brief(risk, lisa_summary=lisa, anomaly_summary=anom)
+    return {
+        "source": settings.official_source,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "is_stale": bool(usgs_resp["is_stale"] and weather_resp["is_stale"]),
+        "official_disclaimer": settings.official_disclaimer,
+        **risk,
+        "brief": brief,
+    }
+
+
+@app.get("/api/spatial/export")
+async def export_spatial_report(
+    format: str = Query("geojson", pattern=r"^(geojson|csv|markdown)$"),
+    days: int = Query(30, ge=7, le=120),
+    min_mag: float = Query(4.0, ge=2.5, le=6.5),
+) -> Response:
+    """Export LISA GeoJSON, anomaly-scored CSV dataset, or Markdown report."""
+    usgs_resp = await open_data_hub.get_usgs_earthquakes(days=days, min_magnitude=min_mag)
+    events = usgs_resp["data"]
+
+    if format == "geojson":
+        lisa = compute_lisa_analysis(events)
+        content = json.dumps(lisa["geojson"], indent=2)
+        return Response(
+            content=content,
+            media_type="application/geo+json",
+            headers={
+                "Content-Disposition": f'attachment; filename="swarabumi_lisa_{days}d.geojson"'
+            },
+        )
+
+    if format == "csv":
+        anom = detect_seismic_anomalies(events)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "id",
+                "occurred_at",
+                "location",
+                "lat",
+                "lon",
+                "magnitude",
+                "depth_km",
+                "local_7d_count",
+                "nearest_volcano",
+                "is_anomaly",
+                "anomaly_score",
+                "explanation",
+            ]
+        )
+        for row in anom["all_scored"]:
+            writer.writerow(
+                [
+                    row.get("id"),
+                    row.get("occurred_at"),
+                    row.get("location"),
+                    row.get("lat"),
+                    row.get("lon"),
+                    row.get("magnitude"),
+                    row.get("depth_km"),
+                    row.get("local_7d_count"),
+                    row.get("nearest_volcano"),
+                    row.get("is_anomaly"),
+                    row.get("anomaly_score"),
+                    row.get("explanation"),
+                ]
+            )
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="swarabumi_seismic_ai_{days}d.csv"'
+            },
+        )
+
+    lisa = compute_lisa_analysis(events)
+    eda = compute_seismic_eda(events, days=days)
+    anom = detect_seismic_anomalies(events)
+    md = build_markdown_report(lisa, eda, anom, days=days)
+    return Response(
+        content=md,
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="swarabumi_report_{days}d.md"'
         },
     )

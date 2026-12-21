@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Bell,
+  FlaskConical,
   Home,
   Map as MapIcon,
   Menu,
@@ -11,6 +12,7 @@ import {
 const NAV_ITEMS = [
   { id: "beranda", label: "Beranda" },
   { id: "peta", label: "Peta" },
+  { id: "lab", label: "Lab Spasial" },
   { id: "diskusi", label: "Diskusi" },
   { id: "panduan", label: "Panduan" },
   { id: "menu", label: "Menu" },
@@ -19,6 +21,7 @@ const NAV_ITEMS = [
 const NAV_ICONS = {
   beranda: Home,
   peta: MapIcon,
+  lab: FlaskConical,
   diskusi: MessageSquare,
   panduan: ShieldCheck,
   menu: Menu,

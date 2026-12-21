@@ -9,6 +9,7 @@ import MenuView from "./views/MenuView.jsx";
 import NotifikasiView from "./views/NotifikasiView.jsx";
 import PanduanView from "./views/PanduanView.jsx";
 import PetaView from "./views/PetaView.jsx";
+import SpatialLabView from "./views/SpatialLabView.jsx";
 import {
   getGeohazardsFeed,
   getHazardsDensity,
@@ -518,6 +519,7 @@ export default function App() {
             !volcanoList &&
             activeTab !== "panduan" &&
             activeTab !== "diskusi" &&
+            activeTab !== "lab" &&
             activeTab !== "menu" && (
               <ErrorState
                 message={error}
@@ -569,6 +571,7 @@ export default function App() {
               onOpenPeta={handleOpenPetaType}
               onOpenPanduan={() => setActiveTab("panduan")}
               onOpenDiskusi={handleOpenDiskusiFromMap}
+              onOpenLab={() => setActiveTab("lab")}
             />
           )}
 
@@ -591,6 +594,15 @@ export default function App() {
               onRemoveSavedLocation={handleRemoveSavedLocation}
               onUseGps={handleUseGps}
               theme={theme}
+              complianceProps={complianceProps}
+            />
+          )}
+
+          {activeTab === "lab" && (
+            <SpatialLabView
+              userLocation={userLocation}
+              theme={theme}
+              cvdMode={cvdMode}
               complianceProps={complianceProps}
             />
           )}

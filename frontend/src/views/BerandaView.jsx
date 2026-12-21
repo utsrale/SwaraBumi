@@ -72,6 +72,7 @@ export default function BerandaView({
   onOpenPeta,
   onOpenPanduan,
   onOpenDiskusi,
+  onOpenLab,
 }) {
   const [scope, setScope] = useState("nasional");
   const [subview, setSubview] = useState(null); // null | "daftar" | "gunung" | "gempa" | "tsunami" | "longsor"
@@ -1453,6 +1454,16 @@ export default function BerandaView({
             >
               <span>Cek posisi di Peta KRB</span>
             </button>
+
+            {onOpenLab && (
+              <button
+                type="button"
+                onClick={onOpenLab}
+                className="w-full min-h-[40px] px-4 rounded-[10px] border border-[var(--line-strong)] hover:border-[var(--accent)] bg-[var(--surface-subtle)] text-xs font-bold text-[var(--ink)] flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Buka Lab Spasial &amp; Skor Risiko AI →</span>
+              </button>
+            )}
           </section>
 
           {/* Card 2: Legenda Level Status Gunung Api */}

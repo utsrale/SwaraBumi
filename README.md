@@ -1,9 +1,35 @@
-# SwaraBumi — Pendamping Ketangguhan & Analisis Statistik Deskriptif Bencana Geologi
+# SwaraBumi v2 — Open Geo-Intelligence & Spatial AI Platform
 
-> **Sumber Data Resmi:** MAGMA Indonesia, PVMBG  
-> **Peringatan:** Aplikasi ini merupakan alat bantu pemantauan dan analisis statistik deskriptif, **bukan** merupakan kanal peringatan resmi PVMBG.
+> **Sumber Data Terbuka:** BMKG TEWS, USGS FDSN, Open-Meteo & PVMBG (Public/WMS)  
+> **Peringatan:** Analisis spasial dan AI/ML lokal bersifat indikatif/deskriptif, **bukan** merupakan kanal peringatan dini resmi instansi.
 
-**SwaraBumi** adalah aplikasi web berbasis data resmi **MAGMA Indonesia (PVMBG)** yang menyajikan pemantauan 4 bahaya geologi (Gunung Api, Gempa Bumi, Tsunami, dan Gerakan Tanah), peta bahaya resmi WMS `pmbgi:*`, serta analisis statistika deskriptif aktivitas gunung api (Z-score, EWMA control chart, mawar angin VONA, dan estimasi Kaplan-Meier) tanpa menafsirkan ulang status resmi PVMBG.
+**SwaraBumi v2** adalah platform geo-intelligence kebencanaan Dual-Mode (**Mode Warga + Lab Spasial & AI**) yang memadukan data terbuka permanen tanpa API key kedaluwarsa:
+1. **BMKG TEWS** (`autogempa`, `gempaterkini`, `gempadirasakan`) — gempa bumi real-time Indonesia.
+2. **USGS FDSN GeoJSON** — katalog seismik 7–120 hari wilayah Indonesia untuk analisis spasial & ML.
+3. **Open-Meteo** — curah hujan 7 hari lalu + prakiraan 7 hari ke depan, arah/kecepatan angin (pemicu longsor & lahar hujan).
+4. **PVMBG Public & GeoServer WMS** — endpoint publik `my-location` dan 5 layer KRB resmi `pmbgi:*`.
+
+---
+
+## Fitur Utama (Dual-Mode)
+
+- **Mode Warga (Beranda, Peta WMS, Notifikasi, Panduan, Diskusi):** Ringkasan 4 bahaya geologi, linimasa gabungan, filter lokasi GPS, peta KRB resmi PVMBG `pmbgi:*`, serta 2D Gaussian KDE.
+- **Mode Analis (`Lab Spasial`):**
+  - **Spatial Analytics:** GIS Data QC (`EPSG:4326`), matriks bobot spasial $W$ (*k*-NN & *Distance Band*), **Global Moran's I**, **Local Moran's I (LISA Hotspot)** GeoJSON, **Gutenberg-Richter *b-value***, serta **EWMA & CUSUM Control Chart**.
+  - **100% Local AI/ML (`scikit-learn`):** Deteksi anomali multivariat **Isolation Forest**, **Explainable Multi-Hazard Composite Risk Scorer (0–100)**, dan **Deterministic AI Brief** (nol biaya API).
+  - **Ekspor 1-Klik:** Unduh GeoJSON (QGIS/ArcGIS), CSV (AI Scored), dan laporan analisis Markdown (`.md`).
+
+---
+
+## Endpoint API Utama
+
+- `GET /api/health`, `GET /api/volcanoes`, `GET /api/volcanoes/{id}/analytics`
+- `GET /api/geohazards/feed`, `GET /api/hazards/density`, `GET /api/geohazard/my-location`, `GET /api/geohazard/wms`
+- `GET /api/spatial/lisa` — Global Moran's I & LISA GeoJSON FeatureCollection
+- `GET /api/spatial/seismicity` — Gutenberg-Richter *b-value*, sebaran kedalaman, & EWMA/CUSUM
+- `GET /api/ai/anomalies` — Isolation Forest multivariate anomaly detection
+- `GET /api/ai/risk-assessment?lat=&lng=` — Explainable Multi-Hazard Risk Score + Deterministic Brief
+- `GET /api/spatial/export?format=geojson|csv|markdown` — Ekspor data spasial & laporan
 
 ---
 

@@ -49,10 +49,10 @@ export default function ComplianceBanner({
         />
         <span>
           {mockMode ? "Data contoh. " : ""}
-          Sumber: <strong>{source || "MAGMA Indonesia, PVMBG"}</strong>,{" "}
+          Sumber: <strong>{source || "BMKG, USGS, Open-Meteo & PVMBG (Public/WMS)"}</strong>,{" "}
           {formattedTime}.{" "}
           {disclaimer ||
-            "Aplikasi ini bukan merupakan kanal peringatan resmi PVMBG."}
+            "SwaraBumi v2 memadukan data terbuka BMKG, USGS, Open-Meteo, dan layanan publik/WMS PVMBG. Bukan kanal peringatan dini resmi instansi."}
         </span>
       </aside>
     </div>

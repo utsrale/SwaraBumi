@@ -53,10 +53,7 @@ def compute_zscore_percentile(values: list[float], window: int = 90) -> dict[str
 def compute_control_chart(
     values: list[float], method: str = "ewma", alpha: float = 0.25
 ) -> dict[str, Any]:
-    """Compute baseline EWMA control chart center line and control limits.
-
-    TODO (Orang 2): Tambahkan varian CUSUM menggunakan statsmodels/numpy.
-    """
+    """Compute EWMA and two-sided CUSUM control chart statistics."""
     n = len(values)
     if n < 2:
         return {
@@ -65,6 +62,10 @@ def compute_control_chart(
             "ucl": None,
             "lcl": None,
             "ewma_series": [],
+            "cusum_pos": [],
+            "cusum_neg": [],
+            "cusum_threshold": None,
+            "cusum_alarms": [],
             "confidence_interval": None,
             "sample_size": n,
             "disclaimer": settings.stats_disclaimer,
@@ -79,6 +80,22 @@ def compute_control_chart(
         ewma_series.append(round(current, 3))
         prev = current
 
+    # Two-sided tabular CUSUM (k = 0.5 * std, h = 4.0 * std)
+    k_slack = 0.5 * std_val
+    h_thresh = 4.0 * std_val if std_val > 0 else 1.0
+    cusum_pos: list[float] = []
+    cusum_neg: list[float] = []
+    cusum_alarms: list[int] = []
+    c_pos = 0.0
+    c_neg = 0.0
+    for idx, val in enumerate(values):
+        c_pos = max(0.0, c_pos + (val - mean_val) - k_slack)
+        c_neg = max(0.0, c_neg + (mean_val - val) - k_slack)
+        cusum_pos.append(round(c_pos, 3))
+        cusum_neg.append(round(c_neg, 3))
+        if std_val > 0 and (c_pos > h_thresh or c_neg > h_thresh):
+            cusum_alarms.append(idx)
+
     factor = math.sqrt(alpha / (2.0 - alpha))
     limit_offset = 3.0 * std_val * factor
     ucl = round(mean_val + limit_offset, 3)
@@ -91,6 +108,10 @@ def compute_control_chart(
         "ucl": ucl,
         "lcl": lcl,
         "ewma_series": ewma_series,
+        "cusum_pos": cusum_pos,
+        "cusum_neg": cusum_neg,
+        "cusum_threshold": round(h_thresh, 3),
+        "cusum_alarms": cusum_alarms,
         "confidence_interval": [
             round(mean_val - margin, 3),
             round(mean_val + margin, 3),

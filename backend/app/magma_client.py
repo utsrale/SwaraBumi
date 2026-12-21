@@ -21,6 +21,7 @@ from typing import Any
 import httpx
 
 from .config import settings
+from .open_data_hub import open_data_hub
 
 MIN_LOGIN_INTERVAL_SECONDS = 3600  # Maksimal 1 permintaan login per jam
 MIN_POLL_INTERVAL_SECONDS = 3      # Larangan polling di bawah 3 detik
@@ -468,84 +469,47 @@ class MagmaClient:
         }
 
     async def get_volcanoes(self) -> dict[str, Any]:
-        """Fetch official volcano list & status from /api/v2/volcano/list."""
+        """Fetch volcano catalog enriched with live open-data seismicity."""
+        if not settings.use_mock_data:
+            return await open_data_hub.get_unified_volcanoes()
+
         cache_key = "volcanoes"
         entry = self._cache.get(cache_key)
         if entry and self._is_cache_valid(entry):
             return self._wrap_response(
                 entry.data, entry.fetched_at, self.is_entry_stale(entry)
             )
-
-        if settings.use_mock_data:
-            data = _mock_volcanoes()
-        else:
-            raw_list = await self._get_v2("/api/v2/volcano/list")
-            items = raw_list if isinstance(raw_list, list) else raw_list.get("data", [])
-            data = [_normalize_volcano(item) for item in items]
-
-        return self._store_cache(cache_key, data)
+        return self._store_cache(cache_key, _mock_volcanoes())
 
     async def get_volcano_history(
         self, volcano_code: str, days: int = 90
     ) -> dict[str, Any]:
-        """Fetch VAR & VONA history from MAGMA v2 and extract analytics inputs."""
+        """Fetch 90d seismic proximity & Open-Meteo wind/rain history for a volcano."""
         code = volcano_code.upper()
+        if not settings.use_mock_data:
+            return await open_data_hub.get_volcano_history(code, days=days)
+
         cache_key = f"history:{code}:{days}"
         entry = self._cache.get(cache_key)
         if entry and self._is_cache_valid(entry):
             return self._wrap_response(
                 entry.data, entry.fetched_at, self.is_entry_stale(entry)
             )
-
-        if settings.use_mock_data:
-            data = _mock_volcano_history(code)
-        else:
-            end_date = datetime.now(timezone.utc).date() - timedelta(days=1)
-            effective_days = min(days, 14)
-            start_date = end_date - timedelta(days=effective_days)
-            date_params = {
-                "code": code,
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
-            }
-            var_payload = await self._get_v2("/api/v2/volcano/var/filter", date_params)
-            try:
-                vona_payload = await self._get_v2("/api/v2/volcano/vona/filter", date_params)
-            except httpx.HTTPError:
-                vona_payload = {}
-            data = _build_history_from_v2(
-                code,
-                var_payload.get("data", []) if isinstance(var_payload, dict) else [],
-                vona_payload.get("data", []) if isinstance(vona_payload, dict) else [],
-            )
-
-        return self._store_cache(cache_key, data)
+        return self._store_cache(cache_key, _mock_volcano_history(code))
 
     async def get_hazard_events(self, days: int = 30) -> dict[str, Any]:
-        """Fetch earthquake & tsunami events for spatial density mapping."""
+        """Fetch earthquake events for 2D KDE spatial density mapping."""
+        if not settings.use_mock_data:
+            points = await open_data_hub.get_unified_hazard_events(days=days)
+            return self._wrap_response(points, datetime.now(timezone.utc), False)
+
         cache_key = f"hazards:{days}"
         entry = self._cache.get(cache_key)
         if entry and self._is_cache_valid(entry):
             return self._wrap_response(
                 entry.data, entry.fetched_at, self.is_entry_stale(entry)
             )
-
-        if settings.use_mock_data:
-            data = _mock_hazards()
-        else:
-            end_date = datetime.now(timezone.utc).date()
-            start_date = end_date - timedelta(days=days)
-            params = {
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
-                "page": 1,
-            }
-            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
-            data = _build_hazards_from_v2(
-                eq_payload.get("data", []) if isinstance(eq_payload, dict) else [],
-            )
-
-        return self._store_cache(cache_key, data)
+        return self._store_cache(cache_key, _mock_hazards())
 
     async def get_location_awareness(self, lat: float, lng: float) -> dict[str, Any]:
         """Query public Geospatial API for geohazard awareness at a coordinate."""
@@ -572,29 +536,17 @@ class MagmaClient:
         return self._store_cache(cache_key, data)
 
     async def get_geohazard_feed(self, days: int = 7) -> dict[str, Any]:
-        """Fetch multi-hazard feed: earthquakes, tsunami status, and landslides."""
+        """Fetch multi-hazard feed: BMKG/USGS earthquakes, tsunami status, and Open-Meteo rain triggers."""
+        if not settings.use_mock_data:
+            return await open_data_hub.get_unified_geohazard_feed(days=days)
+
         cache_key = f"geohazard_feed:{days}"
         entry = self._cache.get(cache_key)
         if entry and self._is_cache_valid(entry):
             return self._wrap_response(
                 entry.data, entry.fetched_at, self.is_entry_stale(entry)
             )
-
-        if settings.use_mock_data:
-            data = _mock_geohazard_feed()
-        else:
-            end_date = datetime.now(timezone.utc).date()
-            start_date = end_date - timedelta(days=days)
-            params = {
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
-                "page": 1,
-            }
-            eq_payload = await self._get_v2("/api/v2/earthquake-tsunami/filter", params)
-            eq_rows = eq_payload.get("data", []) if isinstance(eq_payload, dict) else []
-            data = _build_geohazard_feed_from_v2(eq_rows)
-
-        return self._store_cache(cache_key, data)
+        return self._store_cache(cache_key, _mock_geohazard_feed())
 
     def get_wms_last_updated_iso(self) -> str | None:
         """Return ISO UTC timestamp of the newest non-expired cached WMS tile."""

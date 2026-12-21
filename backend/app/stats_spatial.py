@@ -62,18 +62,73 @@ def compute_wind_rose(vona_records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def compute_kde_grid(points: list[dict[str, Any]]) -> dict[str, Any]:
-    """Prepare weighted spatial points for density visualization.
-
-    TODO (Orang 3): Implementasikan Gaussian KDE 2D dengan `scipy.stats.gaussian_kde`
-    untuk menghitung kontur kepadatan gempa & gerakan tanah.
-    """
-    heat_points = [
-        [float(p["lat"]), float(p["lon"]), float(p.get("weight", 1.0))]
+    """Compute 2D Gaussian KDE over weighted spatial points (EPSG:4326)."""
+    clean_pts = [
+        (float(p["lat"]), float(p["lon"]), max(0.05, float(p.get("weight", 1.0))))
         for p in points
-        if "lat" in p and "lon" in p
+        if "lat" in p and "lon" in p and p["lat"] is not None and p["lon"] is not None
     ]
+    if not clean_pts:
+        return {
+            "points": [],
+            "grid": [],
+            "bandwidth": None,
+            "crs": "EPSG:4326",
+            "confidence_interval": None,
+            "sample_size": 0,
+            "disclaimer": settings.stats_disclaimer,
+        }
+
+    heat_points = [[lat, lon, w] for lat, lon, w in clean_pts]
+    grid_cells: list[dict[str, Any]] = []
+    bandwidth: float | None = None
+
+    if len(clean_pts) >= 5:
+        try:
+            import numpy as np
+            from scipy.stats import gaussian_kde
+
+            lats = np.array([p[0] for p in clean_pts], dtype=float)
+            lons = np.array([p[1] for p in clean_pts], dtype=float)
+            weights = np.array([p[2] for p in clean_pts], dtype=float)
+            if np.std(lats) > 1e-4 and np.std(lons) > 1e-4:
+                coords = np.vstack([lons, lats])
+                kde = gaussian_kde(coords, weights=weights)
+                bandwidth = round(float(kde.factor), 4)
+                densities = kde(coords)
+                max_d = float(np.max(densities)) if densities.size else 1.0
+                if max_d > 0:
+                    norm_d = densities / max_d
+                    heat_points = [
+                        [round(float(lat), 4), round(float(lon), 4), round(float(d), 4)]
+                        for lat, lon, d in zip(lats, lons, norm_d)
+                    ]
+
+                # Coarse evaluation grid over Indonesia bounds for contour/summary
+                lon_grid = np.linspace(max(94.5, float(lons.min()) - 0.5), min(141.5, float(lons.max()) + 0.5), 14)
+                lat_grid = np.linspace(max(-11.0, float(lats.min()) - 0.5), min(6.5, float(lats.max()) + 0.5), 10)
+                xx, yy = np.meshgrid(lon_grid, lat_grid)
+                grid_coords = np.vstack([xx.ravel(), yy.ravel()])
+                z = kde(grid_coords)
+                z_max = float(np.max(z)) if z.size else 1.0
+                if z_max > 0:
+                    for g_lon, g_lat, g_val in zip(xx.ravel(), yy.ravel(), z / z_max):
+                        if g_val >= 0.08:
+                            grid_cells.append(
+                                {
+                                    "lat": round(float(g_lat), 3),
+                                    "lon": round(float(g_lon), 3),
+                                    "density": round(float(g_val), 4),
+                                }
+                            )
+        except Exception:
+            pass
+
     return {
         "points": heat_points,
+        "grid": grid_cells,
+        "bandwidth": bandwidth,
+        "crs": "EPSG:4326",
         "confidence_interval": None,
         "sample_size": len(heat_points),
         "disclaimer": settings.stats_disclaimer,

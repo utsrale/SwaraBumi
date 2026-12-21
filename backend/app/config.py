@@ -18,16 +18,22 @@ class Settings(BaseSettings):
     magma_cache_ttl_seconds: int = 300
     magma_stale_max_seconds: int = 3600
     wms_tile_cache_ttl_seconds: int = 86400
+    bmkg_base_url: str = "https://data.bmkg.go.id/DataMKG/TEWS"
+    usgs_api_url: str = "https://earthquake.usgs.gov/fdsnws/event/1/query"
+    open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
+    open_data_cache_ttl_seconds: int = 300
     use_mock_data: bool = True
     database_url: str = "sqlite:///./data/pola_gunung.db"
     frontend_origin: str = "http://localhost:5173"
 
-    official_source: str = "MAGMA Indonesia, PVMBG"
+    official_source: str = "BMKG, USGS, Open-Meteo & PVMBG (Public/WMS)"
     official_disclaimer: str = (
-        "Aplikasi ini bukan merupakan kanal peringatan resmi PVMBG."
+        "SwaraBumi v2 memadukan data terbuka BMKG, USGS, Open-Meteo, dan layanan "
+        "publik/WMS PVMBG. Bukan kanal peringatan dini resmi instansi."
     )
     stats_disclaimer: str = (
-        "Analisis statistik deskriptif, bukan prakiraan atau status resmi PVMBG."
+        "Analisis spasial & AI/ML lokal bersifat indikatif/deskriptif, "
+        "bukan status atau peringatan resmi instansi."
     )
 
 
