@@ -1,6 +1,6 @@
 import React from "react";
 
-export function LoadingSkeleton({ label = "Memuat data dari MAGMA Indonesia..." }) {
+export function LoadingSkeleton({ label = "Memuat data terbuka BMKG, USGS, Open-Meteo & PVMBG..." }) {
   return (
     <div
       role="status"
@@ -57,6 +57,15 @@ export function ErrorState({ message, onRetry, onOpenPanduan }) {
         </div>
         <p className="text-xs text-[var(--muted)]">
           Untuk info resmi langsung kunjungi{" "}
+          <a
+            href="https://www.bmkg.go.id"
+            target="_blank"
+            rel="noreferrer"
+            className="underline font-bold text-[var(--ink)]"
+          >
+            bmkg.go.id
+          </a>{" "}
+          atau{" "}
           <a
             href="https://magma.esdm.go.id"
             target="_blank"

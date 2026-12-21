@@ -57,7 +57,7 @@ export default function EarlyWarningBanner({
           <p className="text-xs text-[var(--muted)] leading-snug">
             {alert.isSimulation
               ? "Ini adalah simulasi uji lokal di perangkat Anda, bukan kejadian nyata dan bukan data/peringatan resmi PVMBG."
-              : "Penerus data MAGMA Indonesia, PVMBG. Bukan kanal peringatan resmi PVMBG."}
+              : "Data terbuka BMKG, USGS, Open-Meteo & PVMBG (Public/WMS). Bukan kanal peringatan resmi instansi."}
           </p>
         </div>
 

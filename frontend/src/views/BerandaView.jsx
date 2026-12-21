@@ -206,7 +206,7 @@ export default function BerandaView({
     const volcanoSub =
       siagaAwasCount > 0 || waspadaCount > 0
         ? `${sortedVolcanoes.length} dipantau`
-        : "Pantauan resmi MAGMA";
+        : "Katalog referensi + seismisitas USGS";
 
     const maxMag = enrichedEarthquakes.reduce((max, eq) => {
       const m = Number(eq.magnitude);
@@ -433,7 +433,7 @@ export default function BerandaView({
       <div className="pb-8 space-y-4">
         <BackHeader
           title="Gunung api"
-          subtitle="Daftar resmi MAGMA Indonesia, PVMBG"
+          subtitle="Katalog referensi gunung api aktif + data seismik terbuka"
           onBack={() => setSubview(null)}
         />
         <div className="px-4 sm:px-6 max-w-[820px] w-full mx-auto space-y-3.5">
@@ -529,7 +529,7 @@ export default function BerandaView({
           <section className="border-y border-[var(--line)] py-4 space-y-3">
             <div className="flex items-center justify-between text-xs text-[var(--muted)]">
               <span className="font-bold uppercase tracking-wider">
-                Status resmi MAGMA
+                Level referensi katalog (bukan live MAGMA v2)
               </span>
               <span className="font-mono">{currentVolcano.reported_at || "-"}</span>
             </div>
@@ -1472,7 +1472,7 @@ export default function BerandaView({
             className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3"
           >
             <div className="text-xs font-bold text-[var(--muted)]">
-              Level status gunung api (resmi MAGMA)
+              Level referensi gunung api (katalog SwaraBumi v2)
             </div>
             <div className="grid grid-cols-4 gap-1.5 text-center">
               <div className="space-y-1">

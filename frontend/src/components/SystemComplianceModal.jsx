@@ -55,11 +55,11 @@ export default function SystemComplianceModal({
               <tbody className="divide-y divide-[var(--line)]">
                 <tr>
                   <th className="py-2.5 px-3 font-semibold text-[var(--muted)] w-1/3 bg-[var(--canvas)]">
-                    Backend Proxy
+                    Sumber Terbuka
                   </th>
                   <td className="py-2.5 px-3">
-                    Kredensial MAGMA (App ID, Secret Key, Token) hanya disimpan
-                    di backend FastAPI melalui <code>.env.example</code>.
+                    BMKG TEWS, USGS FDSN GeoJSON, Open-Meteo, serta endpoint publik &amp; WMS PVMBG
+                    (<code>pmbgi:*</code>) tanpa API key yang kedaluwarsa.
                   </td>
                 </tr>
                 <tr>
@@ -69,7 +69,7 @@ export default function SystemComplianceModal({
                   <td className="py-2.5 px-3">
                     Cache TTL 5 menit tanpa polling di bawah 3 detik. Mode saat
                     ini:{" "}
-                    <strong>{mockMode ? "Data contoh (mock)" : "MAGMA API"}</strong>
+                    <strong>{mockMode ? "Data contoh (mock)" : "Open Data Hub v2"}</strong>
                     {updatedAt ? ` (${updatedAt})` : ""}.
                   </td>
                 </tr>
@@ -109,8 +109,8 @@ export default function SystemComplianceModal({
 
           <div className="pt-3 border-t border-[var(--line)] text-[var(--muted)]">
             Sumber data kebencanaan:{" "}
-            <strong className="text-[var(--ink)]">MAGMA Indonesia, PVMBG</strong>.
-            SwaraBumi bukan merupakan kanal peringatan resmi PVMBG.
+            <strong className="text-[var(--ink)]">BMKG, USGS, Open-Meteo &amp; PVMBG (Public/WMS)</strong>.
+            SwaraBumi v2 bukan merupakan kanal peringatan dini resmi instansi.
           </div>
         </div>
       </div>
