@@ -64,6 +64,9 @@ export default function SpatialLabView({
     };
   }, [theme, cvdMode]);
 
+  const userLat = Number(userLocation?.lat ?? -7.716);
+  const userLng = Number(userLocation?.lng ?? userLocation?.lon ?? 110.355);
+
   // Fetch Spatial Analytics + Local AI datasets
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +79,7 @@ export default function SpatialLabView({
           getSpatialLisa({ days, minMag, weightType, k: 6, distanceKm: 350 }, controller.signal),
           getSpatialSeismicity({ days, minMag: Math.min(minMag, 3.5) }, controller.signal),
           getAiAnomalies({ days, minMag: Math.min(minMag, 3.5), contamination: 0.08 }, controller.signal),
-          getAiRiskAssessment(userLocation.lat, userLocation.lon, controller.signal),
+          getAiRiskAssessment(userLat, userLng, controller.signal),
         ]);
         if (controller.signal.aborted) return;
         setLisaData(lisaRes);
@@ -94,7 +97,7 @@ export default function SpatialLabView({
     })();
 
     return () => controller.abort();
-  }, [days, minMag, weightType, userLocation.lat, userLocation.lon, reloadTick]);
+  }, [days, minMag, weightType, userLat, userLng, reloadTick]);
 
   // Initialize Leaflet LISA Map
   useEffect(() => {
@@ -509,7 +512,7 @@ export default function SpatialLabView({
                   Skor Risiko Lokasi (XAI)
                 </h2>
                 <p className="text-xs text-[var(--muted)] truncate">
-                  {userLocation.label} ({userLocation.lat.toFixed(2)}, {userLocation.lon.toFixed(2)})
+                  {userLocation?.label || "Lokasi Aktif"} ({userLat.toFixed(2)}, {userLng.toFixed(2)})
                 </p>
               </div>
             </div>

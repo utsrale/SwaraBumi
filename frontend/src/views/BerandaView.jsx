@@ -285,12 +285,6 @@ export default function BerandaView({
     return monthName ? `${Number(match[3])} ${monthName} ${match[1]}` : `Hari ${idx + 1}`;
   };
 
-  const formatDecimalId = (num) =>
-    Number(num).toLocaleString("id-ID", {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    });
-
   const trendOption = useMemo(() => {
     const cc = analytics?.analytics?.control_chart;
     const ewmaSeries = cc?.ewma_series || [];
