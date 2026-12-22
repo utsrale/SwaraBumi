@@ -24,14 +24,24 @@ import { SECTOR_LABELS_ID } from "../utils/citizenTranslate.js";
 import { formatDecimalId, haversineKm } from "../utils/geo.js";
 
 const BASEMAPS = {
-  jalan: {
-    id: "jalan",
-    labelId: "Jalan",
-    labelEn: "Streets",
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+  osm: {
+    id: "osm",
+    labelId: "Peta",
+    labelEn: "Map",
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     options: {
       maxZoom: 18,
-      attribution: "Tiles &copy; Esri",
+      attribution: "&copy; OpenStreetMap",
+    },
+  },
+  rbi: {
+    id: "rbi",
+    labelId: "Rupabumi BIG",
+    labelEn: "BIG RBI",
+    url: "https://geoservices.big.go.id/rbi/rest/services/BASEMAP/Rupabumi_Indonesia/MapServer/tile/{z}/{y}/{x}?blankTile=false",
+    options: {
+      maxZoom: 18,
+      attribution: "&copy; BIG Rupabumi Indonesia",
     },
   },
   satelit: {
@@ -41,16 +51,6 @@ const BASEMAPS = {
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     overlayUrl:
       "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-    options: {
-      maxZoom: 18,
-      attribution: "Tiles &copy; Esri",
-    },
-  },
-  topo: {
-    id: "topo",
-    labelId: "Topografi",
-    labelEn: "Topo",
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
     options: {
       maxZoom: 18,
       attribution: "Tiles &copy; Esri",
@@ -149,7 +149,7 @@ export default function PetaView({
   const [activeLayer, setActiveLayer] = useState(
     () => WMS_FOR_FILTER[initialFilter] || null
   );
-  const [basemapId, setBasemapId] = useState("jalan");
+  const [basemapId, setBasemapId] = useState("osm");
   const [showQuakes, setShowQuakes] = useState(true);
   const [showRainRadar, setShowRainRadar] = useState(true);
   const [radarMeta, setRadarMeta] = useState(null);
@@ -287,7 +287,7 @@ export default function PetaView({
       basemapLayerRef.current.remove();
       basemapLayerRef.current = null;
     }
-    const cfg = BASEMAPS[basemapId] || BASEMAPS.jalan;
+    const cfg = BASEMAPS[basemapId] || BASEMAPS.osm;
     const group = L.layerGroup();
     L.tileLayer(cfg.url, { ...cfg.options, zIndex: 1 }).addTo(group);
     if (cfg.overlayUrl) {
