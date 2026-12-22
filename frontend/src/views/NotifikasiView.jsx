@@ -56,7 +56,7 @@ export default function NotifikasiView({
         <button
           type="button"
           onClick={onBack}
-          aria-label={t(lang, "menu_back")}
+          aria-label={lang === "en" ? "Back" : "Kembali"}
           className="w-10 h-10 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] flex items-center justify-center shrink-0 hover:border-[var(--accent)]"
         >
           <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />

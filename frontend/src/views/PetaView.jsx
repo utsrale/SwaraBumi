@@ -111,7 +111,7 @@ export default function PetaView({
   complianceProps,
 }) {
   const [activeLayer, setActiveLayer] = useState(
-    () => WMS_FOR_FILTER[initialFilter] || "pmbgi:KRB_GA_2023_KSP"
+    () => WMS_FOR_FILTER[initialFilter] || null
   );
   const [showQuakes, setShowQuakes] = useState(true);
   const [showLisa, setShowLisa] = useState(false);
@@ -240,7 +240,7 @@ export default function PetaView({
     };
   }, [inspectPoint]);
 
-  // Update active PVMBG WMS layer
+  // Update active PVMBG WMS layer (optional; off by default so WAF blocks don't trigger 502 on load)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -249,6 +249,7 @@ export default function PetaView({
       wmsLayerRef.current = null;
     }
     setWmsTileError(false);
+    if (!activeLayer) return;
 
     const wms = L.tileLayer.wms(WMS_PROXY_URL, {
       layers: activeLayer,
@@ -430,7 +431,8 @@ export default function PetaView({
               <button
                 key={chip.layer}
                 type="button"
-                onClick={() => setActiveLayer(chip.layer)}
+                aria-pressed={active}
+                onClick={() => setActiveLayer((prev) => (prev === chip.layer ? null : chip.layer))}
                 className={`flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
                   active
                     ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]"
@@ -616,14 +618,20 @@ export default function PetaView({
               </div>
             )}
 
-            {/* Collapsible PVMBG Layer Legend */}
+            {/* Collapsible Legend */}
             <div className="border-t border-[var(--line)] pt-3 space-y-2.5">
               <button
                 type="button"
                 onClick={() => setLegendOpen((v) => !v)}
                 className="w-full flex items-center justify-between text-xs font-extrabold text-[var(--ink)]"
               >
-                <span>{activeLegend.title}</span>
+                <span>
+                  {activeLayer
+                    ? activeLegend.title
+                    : lang === "en"
+                      ? "Live Map Legend"
+                      : "Legenda Peta Live"}
+                </span>
                 {legendOpen ? (
                   <ChevronDown size={15} aria-hidden="true" />
                 ) : (
@@ -633,18 +641,59 @@ export default function PetaView({
 
               {legendOpen && (
                 <div className="space-y-1.5">
-                  {activeLegend.items.map((item) => (
-                    <div key={item.label} className="flex items-start gap-2 text-xs">
-                      <span
-                        className="w-3.5 h-3.5 rounded-[4px] border border-black/20 shrink-0 mt-0.5"
-                        style={{ backgroundColor: item.color }}
-                      />
-                      <div>
-                        <span className="font-bold text-[var(--ink)]">{item.label}</span>
-                        <span className="text-[var(--muted)]">: {item.desc}</span>
+                  {activeLayer ? (
+                    activeLegend.items.map((item) => (
+                      <div key={item.label} className="flex items-start gap-2 text-xs">
+                        <span
+                          className="w-3.5 h-3.5 rounded-[4px] border border-black/20 shrink-0 mt-0.5"
+                          style={{ backgroundColor: item.color }}
+                        />
+                        <div>
+                          <span className="font-bold text-[var(--ink)]">{item.label}</span>
+                          <span className="text-[var(--muted)]">: {item.desc}</span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  ) : (
+                    <>
+                      <div className="flex items-start gap-2 text-xs">
+                        <span className="w-3 h-3 rounded-full bg-[#ea580c] border border-white shrink-0 mt-0.5" />
+                        <span className="text-[var(--muted)]">
+                          <strong className="text-[var(--ink)]">
+                            {lang === "en" ? "Active volcanoes" : "Gunung api"}
+                          </strong>
+                          : {lang === "en" ? "Reference catalog level I-III" : "Katalog referensi level I-III"}
+                        </span>
+                      </div>
+                      <div className="flex items-start gap-2 text-xs">
+                        <span className="w-3 h-3 rounded-full bg-[#38bdf8] border border-[#0369a1] shrink-0 mt-0.5" />
+                        <span className="text-[var(--muted)]">
+                          <strong className="text-[var(--ink)]">
+                            {lang === "en" ? "Live earthquakes" : "Gempa live"}
+                          </strong>
+                          : {lang === "en" ? "Blue = normal, red = tsunami risk" : "Biru = biasa, merah = potensi tsunami"}
+                        </span>
+                      </div>
+                      <div className="flex items-start gap-2 text-xs">
+                        <span className="w-3 h-3 rounded-full bg-[#0284c7] border-2 border-white shrink-0 mt-0.5" />
+                        <span className="text-[var(--muted)]">
+                          <strong className="text-[var(--ink)]">
+                            {lang === "en" ? "Inspect pin" : "Pin Cek Titik Ini"}
+                          </strong>
+                          : {lang === "en" ? "Selected map coordinate" : "Titik koordinat yang diklik"}
+                        </span>
+                      </div>
+                      <div className="flex items-start gap-2 text-xs">
+                        <span className="w-3 h-3 rounded-[3px] bg-[#d7191c] shrink-0 mt-0.5" />
+                        <span className="text-[var(--muted)]">
+                          <strong className="text-[var(--ink)]">
+                            {lang === "en" ? "LISA Hotspots" : "Hotspot LISA"}
+                          </strong>
+                          : {lang === "en" ? "Enable chip to show dense clusters" : "Aktifkan chip untuk melihat klaster padat"}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>
