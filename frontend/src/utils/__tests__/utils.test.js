@@ -23,6 +23,7 @@ import {
   SIMULATION_SCENARIOS,
   evaluateEarlyWarnings,
   getHazardAlertSummary,
+  playAlertTone,
 } from "../earlyWarning.js";
 import { buildHazardTimeline } from "../timeline.js";
 
@@ -401,5 +402,57 @@ describe("localStorage timed cache", () => {
     expect(window.localStorage.getItem(key)).toBeNull();
 
     nowSpy.mockRestore();
+  });
+});
+
+describe("alert tone audio", () => {
+  it("resumes suspended AudioContext and starts oscillators", async () => {
+    const startSpy = vi.fn();
+    const stopSpy = vi.fn();
+    const resumeSpy = vi.fn(function () {
+      this.state = "running";
+      return Promise.resolve();
+    });
+
+    class MockAudioContext {
+      constructor() {
+        this.state = "suspended";
+        this.currentTime = 0;
+        this.destination = {};
+      }
+      resume = resumeSpy;
+      createGain() {
+        return {
+          gain: {
+            value: 1,
+            setValueAtTime: vi.fn(),
+            linearRampToValueAtTime: vi.fn(),
+            exponentialRampToValueAtTime: vi.fn(),
+          },
+          connect: vi.fn(),
+        };
+      }
+      createOscillator() {
+        return {
+          type: "sine",
+          frequency: { value: 440 },
+          connect: vi.fn(),
+          start: startSpy,
+          stop: stopSpy,
+        };
+      }
+    }
+
+    const prevAudioCtx = window.AudioContext;
+    window.AudioContext = MockAudioContext;
+    try {
+      const ok = await playAlertTone("awas");
+      expect(ok).toBe(true);
+      expect(resumeSpy).toHaveBeenCalledTimes(1);
+      expect(startSpy).toHaveBeenCalledTimes(6);
+      expect(stopSpy).toHaveBeenCalledTimes(6);
+    } finally {
+      window.AudioContext = prevAudioCtx;
+    }
   });
 });

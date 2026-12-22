@@ -28,6 +28,7 @@ import {
   evaluateEarlyWarnings,
   playAlertTone,
   sendBrowserNotification,
+  unlockAlertAudio,
 } from "./utils/earlyWarning.js";
 import {
   loadStorage,
@@ -133,6 +134,23 @@ export default function App() {
     document.documentElement.lang = lang;
     saveStorage(LANG_KEY, lang);
   }, [lang]);
+
+  // Unlock shared Web Audio context on the first user gesture
+  useEffect(() => {
+    const handleFirstGesture = () => unlockAlertAudio();
+    window.addEventListener("pointerdown", handleFirstGesture, {
+      once: true,
+      passive: true,
+    });
+    window.addEventListener("keydown", handleFirstGesture, {
+      once: true,
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener("pointerdown", handleFirstGesture);
+      window.removeEventListener("keydown", handleFirstGesture);
+    };
+  }, []);
 
   // Initial load & timed cache revalidation
   useEffect(() => {

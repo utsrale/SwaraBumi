@@ -326,31 +326,150 @@ export function getHazardAlertSummary({
   ];
 }
 
-export function playAlertTone(severity = "siaga") {
-  if (typeof window === "undefined") return false;
+let sharedAudioCtx = null;
+
+function getOrCreateAudioContext() {
+  if (typeof window === "undefined") return null;
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return false;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+    sharedAudioCtx = new AudioCtx();
+  }
+  return sharedAudioCtx;
+}
+
+export function unlockAlertAudio() {
   try {
-    const ctx = new AudioCtx();
-    const freqs = severity === "awas" ? [880, 660, 880] : [740, 740];
-    freqs.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + idx * 0.2;
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.17);
-    });
-    return true;
+    const ctx = getOrCreateAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+  } catch {
+    // Ignore unlock failures on restricted devices
+  }
+}
+
+function buildAlertWavDataUri(severity = "siaga") {
+  const sampleRate = 22050;
+  const freqs = severity === "awas" ? [880, 660, 880] : [784, 988];
+  const noteDur = 0.24;
+  const stepDur = 0.32;
+  const totalDur = Math.max(0.1, (freqs.length - 1) * stepDur + noteDur + 0.06);
+  const numSamples = Math.floor(sampleRate * totalDur);
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, numSamples * 2, true);
+
+  const peak = severity === "awas" ? 0.55 : 0.48;
+  for (let i = 0; i < numSamples; i += 1) {
+    const tSec = i / sampleRate;
+    let sample = 0;
+    for (let idx = 0; idx < freqs.length; idx += 1) {
+      const start = 0.02 + idx * stepDur;
+      const local = tSec - start;
+      if (local >= 0 && local <= noteDur) {
+        let env = 1;
+        if (local < 0.015) env = local / 0.015;
+        else if (local > 0.18) env = Math.max(0, 1 - (local - 0.18) / (noteDur - 0.18));
+        const f = freqs[idx];
+        const tri = (2 / Math.PI) * Math.asin(Math.sin(2 * Math.PI * f * local));
+        const harmonic = 0.25 * Math.sin(2 * Math.PI * f * 2 * local);
+        sample += (tri + harmonic) * 0.8 * peak * env;
+      }
+    }
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return `data:audio/wav;base64,${window.btoa(binary)}`;
+}
+
+export async function playAlertTone(severity = "siaga") {
+  if (typeof window === "undefined") return false;
+  const freqs = severity === "awas" ? [880, 660, 880] : [784, 988];
+  const peak = severity === "awas" ? 0.42 : 0.38;
+
+  try {
+    const ctx = getOrCreateAudioContext();
+    if (ctx) {
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+      if (ctx.state === "running") {
+        const master = ctx.createGain();
+        master.gain.value = 1.0;
+        master.connect(ctx.destination);
+
+        freqs.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const harm = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const harmGain = ctx.createGain();
+
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          harm.type = "sine";
+          harm.frequency.value = freq * 2;
+          harmGain.gain.value = 0.25;
+
+          const start = ctx.currentTime + 0.02 + idx * 0.32;
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(peak, start + 0.015);
+          gain.gain.setValueAtTime(peak, start + 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+
+          osc.connect(gain);
+          harm.connect(harmGain);
+          harmGain.connect(gain);
+          gain.connect(master);
+
+          osc.start(start);
+          harm.start(start);
+          osc.stop(start + 0.25);
+          harm.stop(start + 0.25);
+        });
+        return true;
+      }
+    }
+  } catch {
+    // Fall through to HTML Audio WAV fallback
+  }
+
+  try {
+    if (typeof window.Audio === "function") {
+      const audio = new window.Audio(buildAlertWavDataUri(severity));
+      audio.volume = 0.85;
+      await audio.play();
+      return true;
+    }
   } catch {
     return false;
   }
+  return false;
 }
 
 export function sendBrowserNotification(alert) {

@@ -97,6 +97,11 @@ export const TRANSLATIONS = {
     notif_sound_title: "Suara alarm peringatan",
     notif_sound_desc: "Bunyikan nada singkat saat ada bahaya baru di radius Anda",
     notif_sound_test: "Tes suara",
+    notif_sound_playing: "Memutar...",
+    notif_sound_played:
+      "Nada uji diputar. Pastikan volume perangkat dan tab browser aktif.",
+    notif_sound_blocked:
+      "Browser memblokir audio. Izinkan suara di pengaturan situs.",
     notif_triggers_section: "Pemicu alarm sekitar Anda",
     notif_quake_title: "Gempa bumi di radius saya",
     notif_quake_min_mag: "Batas magnitudo minimal",
@@ -207,6 +212,11 @@ export const TRANSLATIONS = {
     notif_sound_title: "Alarm sound",
     notif_sound_desc: "Play a short alert tone when a new hazard enters your radius",
     notif_sound_test: "Test sound",
+    notif_sound_playing: "Playing...",
+    notif_sound_played:
+      "Test tone played. Make sure device and browser tab sound is unmuted.",
+    notif_sound_blocked:
+      "Browser blocked audio. Allow sound in site settings.",
     notif_triggers_section: "Alert triggers near you",
     notif_quake_title: "Earthquakes within radius",
     notif_quake_min_mag: "Minimum magnitude threshold",
