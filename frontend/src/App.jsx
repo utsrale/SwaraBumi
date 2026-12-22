@@ -578,12 +578,41 @@ export default function App() {
     onRefresh: handleRefresh,
   };
 
+  const weatherPill = useMemo(() => {
+    const cityShort = (userLocation?.label || "Lokasi").split(",")[0].trim();
+    const daily = locationRisk?.weather?.daily;
+    const temps = daily?.temp_max_c || [];
+    const precip = daily?.precipitation_mm || [];
+    const todayIdx = temps.length >= 8 ? 7 : temps.length - 1;
+    const tempVal = todayIdx >= 0 ? temps[todayIdx] : null;
+    const rainToday = todayIdx >= 0 ? Number(precip[todayIdx] || 0) : 0;
+    const forecast3 = Number(locationRisk?.weather?.forecast_3d_rain_mm || 0);
+    const isRainy = rainToday >= 2 || forecast3 >= 20;
+    const rainLabel =
+      rainToday >= 15
+        ? "Hujan lebat"
+        : rainToday >= 2 || forecast3 >= 20
+          ? "Berpotensi hujan"
+          : "Cerah berawan";
+    return {
+      cityShort,
+      tempC: typeof tempVal === "number" && Number.isFinite(tempVal) ? tempVal : null,
+      isRainy,
+      rainLabel,
+    };
+  }, [userLocation?.label, locationRisk?.weather]);
+
   return (
     <AppShell
       activeTab={activeTab}
       onSelectTab={handleSelectNavTab}
       onOpenNotifikasi={() => setShowNotifikasi(true)}
       activeWarningCount={activeWarnings.length}
+      fullBleed={!showNotifikasi && activeTab === "peta"}
+      weatherPill={weatherPill}
+      onChangeLocation={handleChangeLocation}
+      onUseGps={handleUseGps}
+      locationStatus={locationStatus}
       earlyWarningBanner={
         !showNotifikasi && visibleBannerAlert ? (
           <EarlyWarningBanner

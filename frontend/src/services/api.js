@@ -96,3 +96,29 @@ export function getSpatialExportUrl(format = "geojson", days = 30, minMag = 4.0)
   const path = `/api/spatial/export?${qs.toString()}`;
   return API_BASE ? `${API_BASE}${path}` : path;
 }
+
+export async function searchIndonesiaPlaces(query, signal) {
+  const q = String(query || "").trim();
+  if (q.length < 2) return [];
+  const url =
+    `https://geocoding-api.open-meteo.com/v1/search?` +
+    new URLSearchParams({
+      name: q,
+      count: "6",
+      language: "id",
+      countryCode: "ID",
+    }).toString();
+  const response = await fetch(url, { signal });
+  if (!response.ok) return [];
+  const payload = await response.json();
+  return (payload.results || []).map((item) => ({
+    id: String(item.id),
+    name: String(item.name || "").trim(),
+    admin2: String(item.admin2 || "").trim(),
+    admin1: String(item.admin1 || "").trim(),
+    label: [item.name, item.admin1].filter(Boolean).join(", "),
+    sublabel: [item.admin2, item.admin1].filter(Boolean).join(", "),
+    lat: Number(item.latitude),
+    lng: Number(item.longitude),
+  }));
+}
