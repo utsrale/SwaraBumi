@@ -237,7 +237,7 @@ export default function SpatialLabView({
         top: 4,
         textStyle: { color: chartColors.muted, fontSize: 11 },
       },
-      grid: { left: 42, right: 44, top: 38, bottom: 26 },
+      grid: { left: 42, right: 56, top: 46, bottom: 26 },
       xAxis: {
         type: "category",
         data: bins.map((b) => b.bin_label),
@@ -287,7 +287,7 @@ export default function SpatialLabView({
     return {
       backgroundColor: "transparent",
       tooltip: { trigger: "axis" },
-      grid: { left: 40, right: 16, top: 20, bottom: 24 },
+      grid: { left: 40, right: 16, top: 28, bottom: 24 },
       xAxis: {
         type: "category",
         data: dates.map((d) => d.slice(5)),

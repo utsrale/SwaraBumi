@@ -11,9 +11,13 @@ import PanduanView from "./views/PanduanView.jsx";
 import PetaView from "./views/PetaView.jsx";
 import SpatialLabView from "./views/SpatialLabView.jsx";
 import {
+  getAiAnomalies,
+  getAiRiskAssessment,
   getGeohazardsFeed,
   getHazardsDensity,
   getHealth,
+  getLocationAwareness,
+  getSpatialLisa,
   getVolcanoAnalytics,
   getVolcanoes,
   getWmsLayers,
@@ -37,22 +41,35 @@ const CVD_KEY = "swarabumi_cvd_v1";
 const RADIUS_KEY = "swarabumi_radius_km_v1";
 const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v1";
 const SAVED_LOCATIONS_KEY = "swarabumi_saved_locations_v1";
+const MANUAL_LOCATION_KEY = "swarabumi_manual_location_v1";
 const FEED_CACHE_KEY = "swarabumi_feed_cache_v1";
 const FEED_CACHE_MAX_AGE_MS = 60 * 60 * 1000;
 const FEED_REVALIDATE_AFTER_MS = 5 * 60 * 1000;
+
+function formatTitleCaseId(raw) {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("beranda");
   const [showNotifikasi, setShowNotifikasi] = useState(false);
   const [theme, setTheme] = useState(() => loadStorage(THEME_KEY, "light"));
   const [cvdMode, setCvdMode] = useState(() => loadStorage(CVD_KEY, false));
-  const [userLocation, setUserLocation] = useState(DEFAULT_USER_LOCATION);
-  const [locationStatus, setLocationStatus] = useState(() =>
-    typeof navigator !== "undefined" && "geolocation" in navigator
-      ? "detecting"
-      : "denied"
+  const [userLocation, setUserLocation] = useState(
+    () => loadStorage(MANUAL_LOCATION_KEY, null) || DEFAULT_USER_LOCATION
   );
+  const [locationStatus, setLocationStatus] = useState(() => {
+    if (loadStorage(MANUAL_LOCATION_KEY, null)) return "manual";
+    return typeof navigator !== "undefined" && "geolocation" in navigator
+      ? "detecting"
+      : "denied";
+  });
   const [locationError, setLocationError] = useState("");
+  const [locationRisk, setLocationRisk] = useState(null);
+  const [spatialSummary, setSpatialSummary] = useState(null);
   const userPickedVolcanoRef = useRef(false);
   const [radiusKm, setRadiusKm] = useState(() => loadStorage(RADIUS_KEY, 100));
   const [savedLocations, setSavedLocations] = useState(() =>
@@ -202,6 +219,7 @@ export default function App() {
 
   const handleChangeLocation = useCallback((loc) => {
     setUserLocation(loc);
+    saveStorage(MANUAL_LOCATION_KEY, loc);
     setLocationStatus("manual");
     setLocationError("");
   }, []);
@@ -221,54 +239,144 @@ export default function App() {
       );
       return;
     }
+    saveStorage(MANUAL_LOCATION_KEY, null);
     setLocationStatus("detecting");
     setLocationError("");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        userPickedVolcanoRef.current = false;
-        const accuracyM =
-          typeof pos.coords.accuracy === "number"
-            ? Math.round(pos.coords.accuracy)
-            : null;
-        setUserLocation({
-          id: "gps",
-          label: "Lokasi GPS Anda",
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracyM,
+
+    const onSuccess = (pos) => {
+      userPickedVolcanoRef.current = false;
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const accuracyM =
+        typeof pos.coords.accuracy === "number"
+          ? Math.round(pos.coords.accuracy)
+          : null;
+      const isLowAccuracy = accuracyM !== null && accuracyM > 2000;
+      const baseLabel = isLowAccuracy
+        ? `Perkiraan Jaringan (±${(accuracyM / 1000).toFixed(1)} km)`
+        : "Lokasi GPS Anda";
+      setUserLocation({
+        id: "gps",
+        label: baseLabel,
+        lat,
+        lng,
+        accuracyM,
+      });
+      setLocationStatus("granted");
+      setLocationError(
+        isLowAccuracy
+          ? `Akurasi lokasi perangkat rendah (±${(accuracyM / 1000).toFixed(1)} km, perkiraan IP/Wi-Fi). Pilih kota manual jika kurang tepat.`
+          : ""
+      );
+
+      // Reverse-label via PVMBG public my-location endpoint (non-blocking)
+      getLocationAwareness(lat, lng)
+        .then((resp) => {
+          const d = resp?.data?.data || resp?.data;
+          if (!d || typeof d !== "object") return;
+          const kab = formatTitleCaseId(d.kab_kota || d.kabupaten);
+          const prov = formatTitleCaseId(d.provinsi);
+          const placeLabel = [kab, prov].filter(Boolean).join(", ");
+          if (!placeLabel) return;
+          setUserLocation((prev) =>
+            prev.id === "gps" &&
+            Math.abs(prev.lat - lat) < 0.001 &&
+            Math.abs(prev.lng - lng) < 0.001
+              ? { ...prev, label: placeLabel }
+              : prev
+          );
+        })
+        .catch(() => {
+          // Keep baseLabel silently if reverse lookup fails
         });
-        setLocationStatus("granted");
-        setLocationError("");
-      },
+    };
+
+    const handleFailure = (err) => {
+      const code = err?.code;
+      let nextStatus = "denied";
+      let message =
+        "Gagal mendeteksi lokasi GPS. Pilih kota pantauan secara manual.";
+      if (code === 1) {
+        nextStatus = "denied";
+        message =
+          "Izin GPS ditolak browser. Aktifkan izin lokasi di bilah alamat browser, atau pilih kota manual.";
+      } else if (code === 2) {
+        nextStatus = "unavailable";
+        message =
+          "Lokasi perangkat tidak tersedia. Pastikan layanan lokasi perangkat (Windows/HP) aktif, atau pilih kota manual.";
+      } else if (code === 3) {
+        nextStatus = "timeout";
+        message =
+          "Deteksi GPS melebihi batas waktu. Coba lagi atau pilih kota manual.";
+      }
+      setLocationStatus((prev) => (prev === "manual" ? "manual" : nextStatus));
+      setLocationError(message);
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      onSuccess,
       (err) => {
-        const code = err?.code;
-        let nextStatus = "denied";
-        let message =
-          "Gagal mendeteksi lokasi GPS. Pilih kota pantauan secara manual.";
-        if (code === 1) {
-          nextStatus = "denied";
-          message =
-            "Izin GPS ditolak browser. Aktifkan izin lokasi di bilah alamat browser, atau pilih kota manual.";
-        } else if (code === 2) {
-          nextStatus = "unavailable";
-          message =
-            "Lokasi perangkat tidak tersedia. Pastikan layanan lokasi perangkat (Windows/HP) aktif, atau pilih kota manual.";
-        } else if (code === 3) {
-          nextStatus = "timeout";
-          message =
-            "Deteksi GPS melebihi batas waktu (10 detik). Coba lagi atau pilih kota manual.";
+        if (err?.code === 2 || err?.code === 3) {
+          navigator.geolocation.getCurrentPosition(
+            onSuccess,
+            handleFailure,
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 0 }
+          );
+        } else {
+          handleFailure(err);
         }
-        setLocationStatus((prev) => (prev === "manual" ? "manual" : nextStatus));
-        setLocationError(message);
       },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   }, []);
 
-  // Automatically request geolocation on initial load
+  // Automatically request geolocation on initial load only if no manual city is saved
   useEffect(() => {
+    if (loadStorage(MANUAL_LOCATION_KEY, null)) return;
     handleUseGps();
   }, [handleUseGps]);
+
+  // Non-blocking AI risk assessment for Beranda Geo-Intelligence cards
+  useEffect(() => {
+    const controller = new AbortController();
+    getAiRiskAssessment(userLocation.lat, userLocation.lng, controller.signal)
+      .then((resp) => {
+        if (!controller.signal.aborted) setLocationRisk(resp);
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+    return () => controller.abort();
+  }, [userLocation.lat, userLocation.lng, reloadTick]);
+
+  // Non-blocking Spatial LISA & Isolation Forest summary for Beranda cards
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      getSpatialLisa({ days: 30, minMag: 4.0 }, controller.signal).catch(() => null),
+      getAiAnomalies({ days: 30, minMag: 3.5 }, controller.signal).catch(() => null),
+    ]).then(([lisaRes, anomRes]) => {
+      if (controller.signal.aborted) return;
+      if (!lisaRes && !anomRes) return;
+      const pattern = String(lisaRes?.global_moran?.pattern || "");
+      const patternShort = pattern.includes("Clustered")
+        ? "Terkelompok"
+        : pattern.includes("Dispersed")
+          ? "Tersebar"
+          : pattern
+            ? "Acak"
+            : "-";
+      setSpatialSummary({
+        moranI: lisaRes?.global_moran?.I ?? null,
+        pValue: lisaRes?.global_moran?.p_value ?? null,
+        patternShort,
+        hhCount: lisaRes?.summary_counts?.HH ?? 0,
+        anomalyCount: anomRes?.anomaly_count ?? 0,
+        sampleSize: anomRes?.sample_size ?? 0,
+      });
+    });
+    return () => controller.abort();
+  }, [reloadTick]);
 
   // Automatically select nearest volcano when GPS is granted
   useEffect(() => {
@@ -572,6 +680,8 @@ export default function App() {
               onOpenPanduan={() => setActiveTab("panduan")}
               onOpenDiskusi={handleOpenDiskusiFromMap}
               onOpenLab={() => setActiveTab("lab")}
+              locationRisk={locationRisk}
+              spatialSummary={spatialSummary}
             />
           )}
 

@@ -5,7 +5,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FlaskConical,
   MapPin,
+  ShieldAlert,
 } from "lucide-react";
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import EChartBox from "../components/EChartBox.jsx";
@@ -73,6 +75,8 @@ export default function BerandaView({
   onOpenPanduan,
   onOpenDiskusi,
   onOpenLab,
+  locationRisk = null,
+  spatialSummary = null,
 }) {
   const [scope, setScope] = useState("nasional");
   const [subview, setSubview] = useState(null); // null | "daftar" | "gunung" | "gempa" | "tsunami" | "longsor"
@@ -189,68 +193,81 @@ export default function BerandaView({
   );
 
   const hazardSummary = useMemo(() => {
-    const siagaAwasCount = sortedVolcanoes.filter(
-      (v) => (v.level || 0) >= 3
-    ).length;
-    const waspadaCount = sortedVolcanoes.filter(
-      (v) => (v.level || 0) === 2
-    ).length;
-    const volcanoValue =
-      siagaAwasCount > 0
-        ? `${siagaAwasCount} Siaga/Awas`
-        : waspadaCount > 0
-          ? `${waspadaCount} Waspada`
-          : sortedVolcanoes.length > 0
-            ? `${sortedVolcanoes.length} Normal`
-            : "0 terpantau";
-    const volcanoSub =
-      siagaAwasCount > 0 || waspadaCount > 0
-        ? `${sortedVolcanoes.length} dipantau`
-        : "Katalog referensi + seismisitas USGS";
-
     const maxMag = enrichedEarthquakes.reduce((max, eq) => {
       const m = Number(eq.magnitude);
       return Number.isFinite(m) && (max === null || m > max) ? m : max;
     }, null);
 
     const activeTsunami = Number(tsunamiInfo?.active_warnings || 0);
+    const rain7d = locationRisk?.weather?.past_7d_rain_mm;
+    const rainF3 = locationRisk?.weather?.forecast_3d_rain_mm;
 
     return [
       {
-        id: "gunung_api",
-        label: "Gunung api",
-        value: volcanoValue,
-        sublabel: volcanoSub,
+        id: "risiko_ai",
+        label: "Risiko Lokasi (AI)",
+        value: locationRisk
+          ? `${formatDecimalId(locationRisk.risk_score, 1)}/100 · ${locationRisk.risk_level}`
+          : "Menghitung...",
+        sublabel: locationRisk?.brief?.top_driver || "XAI Multi-Bahaya",
+        onClick: () => onOpenLab?.(),
       },
       {
         id: "gempa_bumi",
-        label: "Gempa bumi",
+        label: "Gempa & Tsunami",
         value: `${enrichedEarthquakes.length} kejadian`,
         sublabel:
-          maxMag != null
-            ? `Tertinggi M ${formatDecimalId(maxMag, 1)}`
-            : "Belum tercatat",
-      },
-      {
-        id: "tsunami",
-        label: "Tsunami",
-        value: activeTsunami > 0 ? `${activeTsunami} peringatan` : "Tidak ada",
-        sublabel:
           activeTsunami > 0
-            ? "Ikuti arahan resmi"
-            : tsunamiInfo?.status_label || "Pantauan aman",
+            ? `${activeTsunami} potensi tsunami`
+            : maxMag != null
+              ? `Maks M ${formatDecimalId(maxMag, 1)} · Tsunami: Aman`
+              : "Tsunami: Aman",
+        onClick: () => {
+          if (enrichedEarthquakes[0]) {
+            setSelectedQuake(enrichedEarthquakes[0]);
+            setSubview("gempa");
+          }
+        },
       },
       {
         id: "gerakan_tanah",
-        label: "Gerakan tanah",
-        value: `${enrichedLandslides.length} kejadian`,
+        label: "Pemicu Hujan & Longsor",
+        value:
+          rain7d != null
+            ? `${formatDecimalId(rain7d, 0)} mm / 7h`
+            : `${enrichedLandslides.length} zona pantau`,
         sublabel:
-          enrichedLandslides.length > 0
-            ? "Terpantau PVMBG"
-            : "Belum tercatat",
+          rainF3 != null
+            ? `Prakiraan 3h +${formatDecimalId(rainF3, 0)} mm · Open-Meteo`
+            : "Pantauan hujan Open-Meteo",
+        onClick: () => {
+          if (enrichedLandslides[0]) {
+            setSelectedLandslide(enrichedLandslides[0]);
+            setSubview("longsor");
+          }
+        },
+      },
+      {
+        id: "lab_spasial",
+        label: "Hotspot & Anomali AI",
+        value: spatialSummary
+          ? `${spatialSummary.hhCount} Hotspot · ${spatialSummary.anomalyCount} Anomali`
+          : "Menghitung...",
+        sublabel:
+          spatialSummary?.moranI != null
+            ? `Moran's I: ${formatDecimalId(spatialSummary.moranI, 2)} (${spatialSummary.patternShort})`
+            : "LISA + Isolation Forest",
+        onClick: () => onOpenLab?.(),
       },
     ];
-  }, [sortedVolcanoes, enrichedEarthquakes, tsunamiInfo, enrichedLandslides]);
+  }, [
+    enrichedEarthquakes,
+    tsunamiInfo,
+    enrichedLandslides,
+    locationRisk,
+    spatialSummary,
+    onOpenLab,
+  ]);
 
   const chartColors = useMemo(() => {
     const read = (name, fallback) => {
@@ -1211,15 +1228,44 @@ export default function BerandaView({
         </section>
       )}
 
-      {/* 4 Hazard Summary Cards */}
-      <section aria-label="Ringkasan 4 bahaya geologi">
+      {!showLocDrawer &&
+        locationStatus === "granted" &&
+        userLocation?.accuracyM > 2000 && (
+          <div className="rounded-[12px] border border-[var(--status-2)] bg-[var(--gempa-bg)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--gempa-ink)]">
+            <span>
+              Lokasi perangkat akurat sekitar ±{(userLocation.accuracyM / 1000).toFixed(1)} km (perkiraan IP/Wi-Fi).
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowLocDrawer(true)}
+              className="font-bold underline hover:opacity-80"
+            >
+              Pilih kota manual
+            </button>
+          </div>
+        )}
+
+      {/* 4 Geo-Intelligence Summary Cards */}
+      <section aria-label="Ringkasan Geo-Intelligence">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {hazardSummary.map((card) => (
-            <div
+            <button
               key={card.id}
-              className="text-left rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-3.5 flex items-start gap-3 min-w-0"
+              type="button"
+              onClick={card.onClick}
+              className="text-left rounded-[16px] border border-[var(--line)] hover:border-[var(--accent)] bg-[var(--surface)] p-3.5 flex items-start gap-3 min-w-0 transition-colors cursor-pointer"
             >
-              <HazardIconTile type={card.id} />
+              {card.id === "risiko_ai" ? (
+                <div className="w-10 h-10 rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-hover)] flex items-center justify-center shrink-0">
+                  <ShieldAlert size={20} strokeWidth={2} aria-hidden="true" />
+                </div>
+              ) : card.id === "lab_spasial" ? (
+                <div className="w-10 h-10 rounded-[12px] bg-[var(--surface-subtle)] text-[var(--accent)] border border-[var(--line)] flex items-center justify-center shrink-0">
+                  <FlaskConical size={20} strokeWidth={2} aria-hidden="true" />
+                </div>
+              ) : (
+                <HazardIconTile type={card.id} />
+              )}
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold text-[var(--muted)] truncate">
                   {card.label}
@@ -1231,7 +1277,7 @@ export default function BerandaView({
                   {card.sublabel}
                 </div>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </section>
