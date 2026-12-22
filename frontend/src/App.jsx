@@ -36,7 +36,7 @@ import {
   saveTimedStorage,
 } from "./utils/storage.js";
 
-const THEME_KEY = "swarabumi_theme_v1";
+const THEME_KEY = "swarabumi_theme_v2";
 const CVD_KEY = "swarabumi_cvd_v1";
 const RADIUS_KEY = "swarabumi_radius_km_v1";
 const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v1";
