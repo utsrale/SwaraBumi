@@ -23,6 +23,42 @@ import {
 import { SECTOR_LABELS_ID } from "../utils/citizenTranslate.js";
 import { formatDecimalId, haversineKm } from "../utils/geo.js";
 
+const BASEMAPS = {
+  jalan: {
+    id: "jalan",
+    labelId: "Jalan",
+    labelEn: "Streets",
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    options: {
+      subdomains: "abcd",
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    },
+  },
+  satelit: {
+    id: "satelit",
+    labelId: "Satelit",
+    labelEn: "Satellite",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    overlayUrl:
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+    options: {
+      maxZoom: 18,
+      attribution: "Tiles &copy; Esri",
+    },
+  },
+  topo: {
+    id: "topo",
+    labelId: "Topografi",
+    labelEn: "Topo",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+    options: {
+      maxZoom: 18,
+      attribution: "Tiles &copy; Esri",
+    },
+  },
+};
+
 const WMS_CHIPS = [
   { layer: "pmbgi:KRB_GA_2023_KSP", label: "KRB Gunungapi" },
   { layer: "pmbgi:ga_rek", label: "Zona Rekomendasi" },
@@ -114,6 +150,7 @@ export default function PetaView({
   const [activeLayer, setActiveLayer] = useState(
     () => WMS_FOR_FILTER[initialFilter] || null
   );
+  const [basemapId, setBasemapId] = useState("jalan");
   const [showQuakes, setShowQuakes] = useState(true);
   const [showRainRadar, setShowRainRadar] = useState(true);
   const [radarMeta, setRadarMeta] = useState(null);
@@ -134,6 +171,7 @@ export default function PetaView({
 
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
+  const basemapLayerRef = useRef(null);
   const wmsLayerRef = useRef(null);
   const volcanoLayerRef = useRef(null);
   const quakeLayerRef = useRef(null);
@@ -219,10 +257,6 @@ export default function PetaView({
     });
 
     L.control.zoom({ position: "bottomleft" }).addTo(map);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap",
-      maxZoom: 18,
-    }).addTo(map);
 
     map.on("click", (e) => {
       inspectPoint(e.latlng.lat, e.latlng.lng);
@@ -235,6 +269,7 @@ export default function PetaView({
       if (inspectAbortRef.current) inspectAbortRef.current.abort();
       map.remove();
       mapRef.current = null;
+      basemapLayerRef.current = null;
       wmsLayerRef.current = null;
       volcanoLayerRef.current = null;
       quakeLayerRef.current = null;
@@ -244,6 +279,28 @@ export default function PetaView({
       pinMarkerRef.current = null;
     };
   }, [inspectPoint]);
+
+  // Switch active basemap (CARTO Voyager / Esri Satellite Hybrid / Esri Topo)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (basemapLayerRef.current) {
+      basemapLayerRef.current.remove();
+      basemapLayerRef.current = null;
+    }
+    const cfg = BASEMAPS[basemapId] || BASEMAPS.jalan;
+    const group = L.layerGroup();
+    L.tileLayer(cfg.url, { ...cfg.options, zIndex: 1 }).addTo(group);
+    if (cfg.overlayUrl) {
+      L.tileLayer(cfg.overlayUrl, {
+        maxZoom: cfg.options.maxZoom,
+        zIndex: 250,
+        opacity: 0.9,
+      }).addTo(group);
+    }
+    group.addTo(map);
+    basemapLayerRef.current = group;
+  }, [basemapId]);
 
   // Fetch live RainViewer radar metadata once on mount
   useEffect(() => {
@@ -535,11 +592,37 @@ export default function PetaView({
         <Crosshair size={18} aria-hidden="true" />
       </button>
 
+      {/* Bottom-Left Basemap Switcher */}
+      <div
+        role="group"
+        aria-label={lang === "en" ? "Basemap style" : "Pilihan tampilan peta"}
+        className="absolute left-14 bottom-3 z-[450] inline-flex items-center rounded-[12px] border border-[var(--line)] bg-[var(--surface)]/95 p-1 gap-0.5 shadow-sm"
+      >
+        {Object.values(BASEMAPS).map((bm) => {
+          const active = basemapId === bm.id;
+          return (
+            <button
+              key={bm.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setBasemapId(bm.id)}
+              className={`min-h-[30px] px-2.5 rounded-[8px] text-xs font-bold whitespace-nowrap transition-colors ${
+                active
+                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                  : "text-[var(--muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              {lang === "en" ? bm.labelEn : bm.labelId}
+            </button>
+          );
+        })}
+      </div>
+
       {/* WMS Tile Error Notice */}
       {wmsTileError && (
         <div
           role="status"
-          className="absolute left-14 bottom-3 z-[450] max-w-sm rounded-[10px] border border-[var(--status-2)] bg-[var(--surface)]/95 px-3 py-2 text-xs font-semibold text-[var(--ink)] shadow-sm"
+          className="absolute left-14 bottom-16 z-[450] max-w-sm rounded-[10px] border border-[var(--status-2)] bg-[var(--surface)]/95 px-3 py-2 text-xs font-semibold text-[var(--ink)] shadow-sm"
         >
           Sebagian layer resmi PVMBG gagal dimuat sementara.
         </div>
