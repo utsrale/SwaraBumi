@@ -365,15 +365,32 @@ export default function BerandaView({
 
   const cityShort = (userLocation?.label || "Lokasi Anda").split(",")[0];
   const heroGuidance = useMemo(() => {
-    if (locationRisk?.brief?.citizen_brief) {
-      return sanitizeNoEmDash(
-        locationRisk.brief.citizen_brief
-          .replace(/Skor indeks multi-bahaya di koordinat ini berada pada level [^.]+\.\s*/i, "")
-          .trim()
-      ) || citizenStatus.shortNote;
+    if (activeTsunamiCount > 0) {
+      return `Ada ${activeTsunamiCount} peringatan tsunami aktif. Segera menjauh dari pantai dan ikuti arahan resmi BMKG atau BPBD setempat.`;
+    }
+    const dominantSector = locationRisk?.weather?.dominant_wind_sector;
+    const windText =
+      dominantSector && SECTOR_LABELS_ID[dominantSector]
+        ? ` dengan arah angin dominan menuju ${SECTOR_LABELS_ID[dominantSector]}`
+        : "";
+    if (rainInfo.isHeavy) {
+      const volcPart = nearestVolcano
+        ? ` Gunung terdekat adalah ${nearestVolcano.name} (${Math.round(nearestVolcano.distanceKm)} km)${windText}.`
+        : "";
+      return `Curah hujan di sekitar ${cityShort} tergolong tinggi minggu ini (${rainInfo.sublabel.toLowerCase()}). Hindari lereng curam dan bantaran sungai saat hujan deras.${volcPart}`;
+    }
+    if (nearestVolcano) {
+      return `${citizenStatus.shortNote} Gunung api terdekat adalah ${nearestVolcano.name} berjarak ${Math.round(nearestVolcano.distanceKm)} km${windText}.`;
     }
     return citizenStatus.shortNote;
-  }, [locationRisk, citizenStatus.shortNote]);
+  }, [
+    activeTsunamiCount,
+    locationRisk?.weather?.dominant_wind_sector,
+    rainInfo,
+    cityShort,
+    nearestVolcano,
+    citizenStatus.shortNote,
+  ]);
 
   const whatsAppShareUrl = useMemo(
     () =>
