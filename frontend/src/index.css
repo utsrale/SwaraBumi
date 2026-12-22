@@ -4,23 +4,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --canvas: #F7F6F2;
-  --backdrop: #F7F6F2;
+  --canvas: #F4F7F9;
+  --backdrop: #F4F7F9;
   --surface: #FFFFFF;
-  --surface-subtle: #F1EFE9;
-  --line: #E5E2DC;
-  --line-strong: #D1CCC2;
-  --ink: #1C1917;
-  --muted: #57534E;
-  --accent: #C2410C;
-  --accent-hover: #9A3412;
-  --accent-soft: #FFF7ED;
+  --surface-subtle: #EDF5F7;
+  --line: #DCE6EC;
+  --line-strong: #C5D4DD;
+  --ink: #0F172A;
+  --muted: #475569;
+  --accent: #0F5C6E;
+  --accent-hover: #0B4350;
+  --accent-soft: #E6F3F6;
   --on-accent: #FFFFFF;
 
-  --info-bg: #F1EFE9;
-  --info-border: #E5E2DC;
-  --info-ink: #44403C;
-  --info-accent: #C2410C;
+  --info-bg: #EDF5F7;
+  --info-border: #D2E4E9;
+  --info-ink: #1E3A44;
+  --info-accent: #0F5C6E;
 
   --status-1: #64748B;
   --status-2: #D97706;
@@ -34,31 +34,31 @@
 
   --gempa-bg: #F8FAFC;
   --gempa-ink: #334155;
-  --tsunami-bg: #F8FAFC;
-  --tsunami-ink: #0F766E;
-  --tsunami-hero: #0F766E;
+  --tsunami-bg: #EDF5F7;
+  --tsunami-ink: #0F5C6E;
+  --tsunami-hero: #0F5C6E;
   --longsor-bg: #F8FAFC;
   --longsor-ink: #334155;
 }
 
 .dark {
-  --canvas: #0C0A09;
-  --backdrop: #0C0A09;
-  --surface: #141210;
-  --surface-subtle: #1C1917;
-  --line: #292524;
-  --line-strong: #44403C;
-  --ink: #FAFAF9;
-  --muted: #A8A29E;
-  --accent: #F97316;
-  --accent-hover: #FB923C;
-  --accent-soft: #2A160C;
-  --on-accent: #0C0A09;
+  --canvas: #0B1116;
+  --backdrop: #0B1116;
+  --surface: #111A21;
+  --surface-subtle: #16242E;
+  --line: #22323E;
+  --line-strong: #324858;
+  --ink: #F1F5F9;
+  --muted: #94A3B8;
+  --accent: #2DD4BF;
+  --accent-hover: #5EEAD4;
+  --accent-soft: #122E34;
+  --on-accent: #071318;
 
-  --info-bg: #141210;
-  --info-border: #292524;
-  --info-ink: #D6D3D1;
-  --info-accent: #F97316;
+  --info-bg: #111A21;
+  --info-border: #22323E;
+  --info-ink: #CBD5E1;
+  --info-accent: #2DD4BF;
 
   --status-1: #71717A;
   --status-2: #F59E0B;
