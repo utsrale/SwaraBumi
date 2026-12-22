@@ -169,11 +169,10 @@ export default function SpatialLabView({
     });
 
     L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       {
-        subdomains: "abcd",
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-        maxZoom: 19,
+        attribution: "Tiles &copy; Esri",
+        maxZoom: 18,
       }
     ).addTo(map);
 

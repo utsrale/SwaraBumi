@@ -28,11 +28,10 @@ const BASEMAPS = {
     id: "jalan",
     labelId: "Jalan",
     labelEn: "Streets",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
     options: {
-      subdomains: "abcd",
-      maxZoom: 19,
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 18,
+      attribution: "Tiles &copy; Esri",
     },
   },
   satelit: {
