@@ -9,8 +9,15 @@
 
 > **Catatan Kepatuhan:** Seluruh analisis spasial dan keluaran AI/ML lokal bersifat indikatif/deskriptif, **bukan** kanal peringatan dini resmi PVMBG maupun BMKG.
 
-<!-- TODO: Tambahkan screenshot utama di sini -->
-<!-- ![SwaraBumi v2 Preview](docs/assets/hero-preview.png) -->
+## Tangkapan Layar
+
+| Mode Warga (Beranda) | Peta KRB Resmi PVMBG (WMS) |
+| :---: | :---: |
+| ![Beranda Mode Warga](docs/assets/01-beranda-mode-warga.png) | ![Peta KRB WMS](docs/assets/02-peta-krb-wms.png) |
+
+| Lab Spasial — Peta Klaster LISA | AI Risk Assessment (XAI 0–100) |
+| :---: | :---: |
+| ![Lab Spasial LISA Map](docs/assets/04-lab-spasial-lisa-map.png) | ![AI Risk Assessment](docs/assets/05-ai-risk-assessment-xai.png) |
 
 ---
 
