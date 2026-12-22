@@ -16,6 +16,7 @@ import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import EChartBox from "../components/EChartBox.jsx";
 import LocationSearchBox from "../components/LocationSearchBox.jsx";
 import { t } from "../utils/i18n.js";
+import { formatCleanLocation } from "../utils/timeline.js";
 import {
   getAiAnomalies,
   getAiRiskAssessment,
@@ -61,7 +62,7 @@ function citizenFactorLabel(key) {
   if (key === "hydromet") return "Curah hujan & kemiringan lereng";
   if (key === "flood") return "Debit sungai & potensi banjir";
   if (key === "air_quality") return "Kualitas udara, debu & gas SO₂";
-  if (key === "volcano") return "Jarak ke gunung api terdekat";
+  if (key === "volcano") return "Kedekatan gunung api terdekat";
   return "Faktor lingkungan";
 }
 
@@ -245,7 +246,7 @@ export default function SpatialLabView({
       backgroundColor: "transparent",
       tooltip: { trigger: "axis" },
       legend: { top: 4, textStyle: { color: chartColors.muted, fontSize: 11 } },
-      grid: { left: 42, right: 20, top: 38, bottom: 26 },
+      grid: { left: 42, right: 58, top: 38, bottom: 26 },
       xAxis: {
         type: "category",
         data: dates.map((d) => d.slice(5)),
@@ -298,8 +299,8 @@ export default function SpatialLabView({
     return {
       backgroundColor: "transparent",
       tooltip: { trigger: "axis" },
-      legend: { top: 4, textStyle: { color: chartColors.muted, fontSize: 11 } },
-      grid: { left: 42, right: 56, top: 46, bottom: 26 },
+      legend: { top: 0, textStyle: { color: chartColors.muted, fontSize: 11 } },
+      grid: { left: 42, right: 56, top: 52, bottom: 26 },
       xAxis: {
         type: "category",
         data: bins.map((b) => b.bin_label),
@@ -399,12 +400,12 @@ export default function SpatialLabView({
           </div>
 
           {/* Dual-Mode Segmented Toggle */}
-          <div className="inline-flex rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-subtle)] p-1 gap-1 shrink-0">
+          <div className="w-full sm:w-auto flex rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface-subtle)] p-1 gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setViewMode("warga")}
               aria-pressed={viewMode === "warga"}
-              className={`min-h-[38px] px-3 rounded-[9px] text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+              className={`flex-1 sm:flex-none justify-center min-h-[38px] px-3 rounded-[9px] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 viewMode === "warga"
                   ? "bg-[var(--accent)] text-[var(--on-accent)]"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -417,7 +418,7 @@ export default function SpatialLabView({
               type="button"
               onClick={() => setViewMode("analis")}
               aria-pressed={viewMode === "analis"}
-              className={`min-h-[38px] px-3 rounded-[9px] text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+              className={`flex-1 sm:flex-none justify-center min-h-[38px] px-3 rounded-[9px] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 viewMode === "analis"
                   ? "bg-[var(--accent)] text-[var(--on-accent)]"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -586,7 +587,13 @@ export default function SpatialLabView({
                   </p>
                 </div>
               </div>
-              <EChartBox option={rainfallOption} height={240} />
+              {riskData?.weather?.daily?.dates?.length > 0 ? (
+                <EChartBox option={rainfallOption} height={240} />
+              ) : (
+                <div className="h-[240px] flex items-center justify-center text-xs text-[var(--muted)]">
+                  Memuat grafik curah hujan...
+                </div>
+              )}
             </div>
           </section>
 
@@ -710,7 +717,7 @@ export default function SpatialLabView({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-sm font-extrabold text-[var(--ink)] leading-snug">
-                        {ev.location}
+                        {formatCleanLocation(ev.location)}
                       </h3>
                       <span className="px-2 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--line-strong)] text-xs font-extrabold text-[var(--ink)] shrink-0 tabular-nums">
                         M {ev.magnitude}
@@ -777,7 +784,7 @@ export default function SpatialLabView({
                 {qc ? `${qc.valid_count}/${qc.total_raw}` : "—"}
               </div>
               <div className="text-xs text-[var(--muted)] mt-1">
-                Anomali Isolation Forest: {anomalyData?.anomaly_count ?? 0} event
+                Anomali Isolation Forest: {anomalyData?.anomaly_count ?? 0} kejadian
               </div>
             </div>
           </section>
@@ -864,40 +871,12 @@ export default function SpatialLabView({
               </div>
 
               {riskData?.brief && (
-                <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface-subtle)] p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-[var(--ink)]">
-                      Ringkasan AI Lokal (Deterministik)
-                    </span>
-                    <div className="inline-flex rounded-[8px] border border-[var(--line)] bg-[var(--surface)] p-0.5 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setBriefMode("warga")}
-                        className={`px-2 py-0.5 rounded-[6px] font-bold ${
-                          briefMode === "warga"
-                            ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                            : "text-[var(--muted)]"
-                        }`}
-                      >
-                        Warga
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBriefMode("analis")}
-                        className={`px-2 py-0.5 rounded-[6px] font-bold ${
-                          briefMode === "analis"
-                            ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                            : "text-[var(--muted)]"
-                        }`}
-                      >
-                        Analis
-                      </button>
-                    </div>
+                <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface-subtle)] p-3 space-y-1.5">
+                  <div className="text-xs font-extrabold text-[var(--ink)]">
+                    Ringkasan Analisis Lokasi
                   </div>
                   <p className="text-xs leading-relaxed text-[var(--ink)]">
-                    {briefMode === "warga"
-                      ? riskData.brief.citizen_brief
-                      : riskData.brief.analyst_brief}
+                    {riskData.brief.analyst_brief}
                   </p>
                 </div>
               )}
@@ -986,7 +965,13 @@ export default function SpatialLabView({
                   Curah Hujan 7h Lalu &amp; Prakiraan 7h (Open-Meteo)
                 </h3>
               </div>
-              <EChartBox option={rainfallOption} height={240} />
+              {riskData?.weather?.daily?.dates?.length > 0 ? (
+                <EChartBox option={rainfallOption} height={240} />
+              ) : (
+                <div className="h-[240px] flex items-center justify-center text-xs text-[var(--muted)]">
+                  Memuat grafik curah hujan...
+                </div>
+              )}
             </div>
           </section>
 
@@ -996,12 +981,12 @@ export default function SpatialLabView({
               <div className="flex items-center gap-2">
                 <ShieldAlert size={18} className="text-[var(--status-3)]" aria-hidden="true" />
                 <h2 className="text-base font-extrabold text-[var(--ink)]">
-                  Deteksi Anomali Multivariat — Isolation Forest (scikit-learn)
+                  Deteksi Anomali Multivariat (Isolation Forest)
                 </h2>
               </div>
               <span className="text-xs text-[var(--muted)]">
                 {anomalyData?.anomaly_count ?? 0} anomali dari {anomalyData?.sample_size ?? 0}{" "}
-                event
+                kejadian
               </span>
             </div>
 
@@ -1026,7 +1011,7 @@ export default function SpatialLabView({
                     {anomalies.slice(0, 8).map((ev) => (
                       <tr key={ev.id} className="border-b border-[var(--line)] last:border-0">
                         <td className="py-2.5 pr-3 font-semibold text-[var(--ink)]">
-                          {ev.location}
+                          {formatCleanLocation(ev.location)}
                           <div className="text-[11px] font-normal text-[var(--muted)]">
                             {ev.reported_at}
                           </div>

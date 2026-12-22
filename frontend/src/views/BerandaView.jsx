@@ -409,7 +409,7 @@ export default function BerandaView({
       const volcPart = nearestVolcano
         ? ` Gunung terdekat adalah ${nearestVolcano.name} (${Math.round(nearestVolcano.distanceKm)} km)${windText}.`
         : "";
-      return `Curah hujan di sekitar ${cityShort} tergolong tinggi minggu ini (${rainInfo.sublabel.toLowerCase()}). Hindari lereng curam dan bantaran sungai saat hujan deras.${volcPart}`;
+      return `Curah hujan di sekitar ${cityShort} tergolong tinggi (${rainInfo.sublabel.toLowerCase()}). Hindari lereng curam dan bantaran sungai saat hujan deras.${volcPart}`;
     }
     if (nearestVolcano) {
       return `${citizenStatus.shortNote} Gunung api terdekat adalah ${nearestVolcano.name} berjarak ${Math.round(nearestVolcano.distanceKm)} km${windText}.`;
@@ -1793,24 +1793,29 @@ export default function BerandaView({
                         key={item.id}
                         type="button"
                         onClick={handleOpenItem}
-                        className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-[var(--surface-subtle)]/65 transition-colors active:opacity-80"
+                        className="w-full px-4 py-3.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3.5 text-left hover:bg-[var(--surface-subtle)]/65 transition-colors active:opacity-80"
                       >
-                        <span
-                          className={`w-[68px] shrink-0 text-center py-1 px-1.5 rounded-[10px] text-xs font-extrabold tabular-nums whitespace-nowrap ${badgeClass}`}
-                        >
-                          {item.badgeText}
-                        </span>
+                        <div className="flex items-center justify-between w-full sm:w-auto gap-2 shrink-0">
+                          <span
+                            className={`w-[68px] text-center py-1 px-1.5 rounded-[10px] text-xs font-extrabold tabular-nums whitespace-nowrap ${badgeClass}`}
+                          >
+                            {item.badgeText}
+                          </span>
+                          <span className="sm:hidden text-xs font-semibold text-[var(--muted)] tabular-nums whitespace-nowrap">
+                            {item.hasTime ? `${item.timeLabel} WIB` : item.timeLabel}
+                          </span>
+                        </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-bold text-[var(--ink)] leading-snug truncate">
+                          <div className="text-sm font-bold text-[var(--ink)] leading-snug line-clamp-2 sm:truncate">
                             {item.displayTitle || item.title}
                           </div>
-                          <div className="text-xs text-[var(--muted)] leading-snug truncate mt-0.5">
-                            {item.subtitle}
+                          <div className="text-xs text-[var(--muted)] leading-snug line-clamp-2 sm:truncate mt-0.5">
+                            {String(item.subtitle || "").replace(/(\d)\.(\d)/g, "$1,$2")}
                           </div>
                         </div>
 
-                        <div className="shrink-0 flex items-center gap-2">
+                        <div className="hidden sm:flex shrink-0 items-center gap-2">
                           <span className="text-xs font-semibold text-[var(--muted)] tabular-nums whitespace-nowrap">
                             {item.hasTime ? `${item.timeLabel} WIB` : item.timeLabel}
                           </span>

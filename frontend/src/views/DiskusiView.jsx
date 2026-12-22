@@ -407,7 +407,7 @@ export default function DiskusiView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Cari laporan di kanal ini"
-                placeholder="Cari isi laporan, kecamatan, atau nama pengirim..."
+                placeholder="Cari laporan, kecamatan, atau nama..."
                 className="w-full pl-9 pr-3 py-2 min-h-[38px] rounded-[10px] border border-[var(--line-strong)] bg-[var(--canvas)] text-xs text-[var(--ink)] placeholder:text-[var(--muted)]"
               />
             </div>
@@ -603,11 +603,6 @@ export default function DiskusiView({
                             <span className="px-2 py-0.5 rounded-full bg-[var(--canvas)] border border-[var(--line)] text-xs font-semibold text-[var(--ink)]">
                               {msg.category}
                             </span>
-                            {msg.isSample && (
-                              <span className="text-xs text-[var(--muted)]">
-                                · Contoh
-                              </span>
-                            )}
                           </div>
                         </div>
                       </div>

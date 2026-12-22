@@ -114,7 +114,9 @@ export default function PetaView({
   const [lisaGeojson, setLisaGeojson] = useState(null);
   const [lisaLoading, setLisaLoading] = useState(false);
 
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(() =>
+    typeof window === "undefined" ? true : window.innerWidth >= 1024
+  );
   const [legendOpen, setLegendOpen] = useState(true);
 
   useEffect(() => {
@@ -219,9 +221,14 @@ export default function PetaView({
     });
 
     mapRef.current = map;
-    setTimeout(() => map.invalidateSize(), 150);
+    const resizeTimer = setTimeout(() => {
+      if (mapRef.current && mapRef.current._loaded) {
+        mapRef.current.invalidateSize();
+      }
+    }, 150);
 
     return () => {
+      clearTimeout(resizeTimer);
       if (inspectAbortRef.current) inspectAbortRef.current.abort();
       map.remove();
       mapRef.current = null;
@@ -427,13 +434,18 @@ export default function PetaView({
   }, [pinPoint, volcanoes]);
 
   const handleRecenterUser = () => {
-    if (mapRef.current && userLocation?.lat && userLocation?.lng) {
+    if (
+      mapRef.current &&
+      mapRef.current._loaded &&
+      userLocation?.lat &&
+      userLocation?.lng
+    ) {
       mapRef.current.flyTo([userLocation.lat, userLocation.lng], 10, { duration: 0.6 });
     }
   };
 
   return (
-    <div className="relative w-full h-[calc(100vh-56px-62px)] md:h-[calc(100vh-56px)] min-h-[520px] overflow-hidden bg-[var(--surface-subtle)]">
+    <div className="relative w-full h-[calc(100dvh-56px-72px)] md:h-[calc(100vh-56px)] min-h-[480px] overflow-hidden bg-[var(--surface-subtle)]">
       {/* Full-Bleed Map Canvas */}
       <div ref={mapContainerRef} className="absolute inset-0 w-full h-full z-0" />
 
@@ -457,7 +469,7 @@ export default function PetaView({
         <div
           role="radiogroup"
           aria-label={lang === "en" ? "Map data layer" : "Mode lapisan peta"}
-          className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          className="pointer-events-auto flex flex-wrap sm:flex-nowrap items-center gap-1.5 pb-0.5"
         >
           {MAP_MODES.map((mode) => {
             const active = activeMode === mode.id;
@@ -492,7 +504,7 @@ export default function PetaView({
         onClick={handleRecenterUser}
         aria-label="Fokus ke lokasi saya"
         title="Fokus ke lokasi saya"
-        className="absolute left-3 bottom-24 z-[450] w-10 h-10 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] shadow-sm flex items-center justify-center"
+        className="absolute left-3 bottom-28 md:bottom-24 z-[450] w-10 h-10 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] shadow-sm flex items-center justify-center"
       >
         <Crosshair size={18} aria-hidden="true" />
       </button>
@@ -501,7 +513,7 @@ export default function PetaView({
       <div
         role="group"
         aria-label={lang === "en" ? "Basemap style" : "Pilihan tampilan peta"}
-        className="absolute left-14 bottom-3 z-[450] inline-flex items-center rounded-[12px] border border-[var(--line)] bg-[var(--surface)]/95 p-1 gap-0.5 shadow-sm"
+        className="absolute left-14 bottom-4 md:bottom-3 z-[450] inline-flex items-center rounded-[12px] border border-[var(--line)] bg-[var(--surface)]/95 p-1 gap-0.5 shadow-sm"
       >
         {Object.values(BASEMAPS).map((bm) => {
           const active = basemapId === bm.id;
@@ -528,7 +540,7 @@ export default function PetaView({
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="absolute top-3 right-3 z-[450] min-h-[40px] px-3.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] shadow-sm inline-flex items-center gap-2 text-xs font-bold"
+          className="absolute bottom-16 right-3 md:top-3 md:bottom-auto z-[450] min-h-[40px] px-3.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] shadow-sm inline-flex items-center gap-2 text-xs font-bold"
         >
           <Layers size={15} className="text-[var(--accent)]" aria-hidden="true" />
           <span>{t(lang, "map_info_legend")}</span>
@@ -586,9 +598,9 @@ export default function PetaView({
                         Kondisi sekitar
                       </div>
                       <div className="text-sm font-extrabold text-[var(--accent)]">
-                        {citizenStatusLabel(pinData.risk.risk_level)}
-                        <span className="ml-1.5 text-xs font-bold text-[var(--muted)] tabular-nums">
-                          ({pinData.risk.risk_score}/100)
+                        {citizenStatusLabel(pinData.risk.risk_level)}{" "}
+                        <span className="text-xs font-bold text-[var(--muted)] tabular-nums">
+                          ({formatDecimalId(pinData.risk.risk_score, 1)}/100)
                         </span>
                       </div>
                       <div className="text-xs text-[var(--ink)]">
@@ -742,9 +754,13 @@ export default function PetaView({
                         <strong className="text-[var(--ink)]">
                           {lang === "en" ? "Light to heavy rain" : "Hujan ringan hingga lebat"}
                         </strong>
-                        {radarMeta?.latest_wib_label
-                          ? ` · RainViewer (${radarMeta.latest_wib_label})`
-                          : " · RainViewer"}
+                        {radarMeta?.latest_wib_label ? (
+                          <span className="whitespace-nowrap">
+                            {" "}· RainViewer ({radarMeta.latest_wib_label})
+                          </span>
+                        ) : (
+                          " · RainViewer"
+                        )}
                       </span>
                     </div>
                   )}

@@ -229,7 +229,7 @@ export default function PanduanView({ onOpenPeta }) {
                     {s.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-full bg-[var(--canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)]"
+                        className="rounded-full border border-[var(--line)] bg-[var(--surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--ink)]"
                       >
                         {tag}
                       </span>
