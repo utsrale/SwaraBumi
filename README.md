@@ -1,89 +1,117 @@
 # SwaraBumi v2 — Open Geo-Intelligence & Spatial AI Platform
 
-> **Sumber Data Terbuka:** BMKG TEWS, USGS FDSN, Open-Meteo & PVMBG (Public/WMS)  
-> **Peringatan:** Analisis spasial dan AI/ML lokal bersifat indikatif/deskriptif, **bukan** merupakan kanal peringatan dini resmi instansi.
+> **Platform kebencanaan geologi Dual-Mode** (*Mode Warga + Lab Spasial & AI*) yang mengintegrasikan data terbuka permanen **BMKG TEWS**, **USGS FDSN**, **Open-Meteo**, dan **PVMBG Public / GeoServer WMS** — dibangun 100% dengan teknologi *open-source* dan AI/ML lokal tanpa biaya API.
 
-**SwaraBumi v2** adalah platform geo-intelligence kebencanaan Dual-Mode (**Mode Warga + Lab Spasial & AI**) yang memadukan data terbuka permanen tanpa API key kedaluwarsa:
-1. **BMKG TEWS** (`autogempa`, `gempaterkini`, `gempadirasakan`) — gempa bumi real-time Indonesia.
-2. **USGS FDSN GeoJSON** — katalog seismik 7–120 hari wilayah Indonesia untuk analisis spasial & ML.
-3. **Open-Meteo** — curah hujan 7 hari lalu + prakiraan 7 hari ke depan, arah/kecepatan angin (pemicu longsor & lahar hujan).
-4. **PVMBG Public & GeoServer WMS** — endpoint publik `my-location` dan 5 layer KRB resmi `pmbgi:*`.
+[![Live Demo](https://img.shields.io/badge/Live_Demo-swarabumi.web.id-0f766e?style=for-the-badge)](https://swarabumi.web.id)
+[![API Docs](https://img.shields.io/badge/API_Docs-Swagger_UI-2563eb?style=for-the-badge)](https://swarabumi-production.up.railway.app/docs)
+[![Video Demo](https://img.shields.io/badge/Video_Demo-Google_Drive-d97706?style=for-the-badge)](https://drive.google.com/file/d/18uTKMThxmm9IMOWFv4jFeZE8pL7HKXcg/view?usp=drive_link)
+[![GitHub](https://img.shields.io/badge/Repo-utsrale%2FSwaraBumi-111827?style=for-the-badge)](https://github.com/utsrale/SwaraBumi)
 
----
+> **Catatan Kepatuhan:** Seluruh analisis spasial dan keluaran AI/ML lokal bersifat indikatif/deskriptif, **bukan** kanal peringatan dini resmi PVMBG maupun BMKG.
 
-## Fitur Utama (Dual-Mode)
-
-- **Mode Warga (Beranda, Peta WMS, Notifikasi, Panduan, Diskusi):** Ringkasan 4 bahaya geologi, linimasa gabungan, filter lokasi GPS, peta KRB resmi PVMBG `pmbgi:*`, serta 2D Gaussian KDE.
-- **Mode Analis (`Lab Spasial`):**
-  - **Spatial Analytics:** GIS Data QC (`EPSG:4326`), matriks bobot spasial $W$ (*k*-NN & *Distance Band*), **Global Moran's I**, **Local Moran's I (LISA Hotspot)** GeoJSON, **Gutenberg-Richter *b-value***, serta **EWMA & CUSUM Control Chart**.
-  - **100% Local AI/ML (`scikit-learn`):** Deteksi anomali multivariat **Isolation Forest**, **Explainable Multi-Hazard Composite Risk Scorer (0–100)**, dan **Deterministic AI Brief** (nol biaya API).
-  - **Ekspor 1-Klik:** Unduh GeoJSON (QGIS/ArcGIS), CSV (AI Scored), dan laporan analisis Markdown (`.md`).
+<!-- TODO: Tambahkan screenshot utama di sini -->
+<!-- ![SwaraBumi v2 Preview](docs/assets/hero-preview.png) -->
 
 ---
 
-## Endpoint API Utama
+## Mengapa SwaraBumi?
 
-- `GET /api/health`, `GET /api/volcanoes`, `GET /api/volcanoes/{id}/analytics`
-- `GET /api/geohazards/feed`, `GET /api/hazards/density`, `GET /api/geohazard/my-location`, `GET /api/geohazard/wms`
-- `GET /api/spatial/lisa` — Global Moran's I & LISA GeoJSON FeatureCollection
-- `GET /api/spatial/seismicity` — Gutenberg-Richter *b-value*, sebaran kedalaman, & EWMA/CUSUM
-- `GET /api/ai/anomalies` — Isolation Forest multivariate anomaly detection
-- `GET /api/ai/risk-assessment?lat=&lng=` — Explainable Multi-Hazard Risk Score + Deterministic Brief
-- `GET /api/spatial/export?format=geojson|csv|markdown` — Ekspor data spasial & laporan
+Data kebencanaan geologi di Indonesia tersebar di beberapa sumber dengan format teknis yang sulit dicerna masyarakat awam, namun tetap membutuhkan kedalaman analisis spasial bagi peneliti atau relawan. **SwaraBumi v2** menjembatani keduanya dalam satu aplikasi:
 
----
-
-## Peta Bahan Pengumpulan (MAGMA API Hackathon 2026)
-
-| Bahan Pengumpulan | Lokasi / Tautan |
-| :--- | :--- |
-| **Link Aplikasi Online** | https://swarabumi.web.id (API Docs: https://swarabumi-production.up.railway.app/docs) |
-| **Demonstrasi Aplikasi (Aturan 6.4)** | https://drive.google.com/file/d/18uTKMThxmm9IMOWFv4jFeZE8pL7HKXcg/view?usp=drive_link |
-| **Dokumentasi Singkat Aplikasi** | Lihat bagian [Fitur Utama](#fitur-utama), [Arsitektur & Kepatuhan](#arsitektur--kepatuhan-open-source), dan [Cara Menjalankan](#cara-menjalankan-secara-lokal) di bawah |
-| **Source Code Backend (FastAPI)** | [`backend/`](backend/) |
-| **Source Code Frontend (React + Vite)** | [`frontend/`](frontend/) |
-| **Daftar Komponen & Lisensi Open Source** | [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md) |
-| **Kontrak API & Aturan Integrasi MAGMA** | [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) |
-| **Hasil Pemindaian Keamanan (`pip-audit` & `npm audit`)** | [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md) |
-| **Catatan Penggunaan Asisten AI** | [`docs/AI_USAGE.md`](docs/AI_USAGE.md) |
+- **Untuk Warga:** Informasi 4 bahaya geologi (Gunung Api, Gempa Bumi, Tsunami, Gerakan Tanah) yang ringkas, berbasis lokasi pengguna, dilengkapi peta KRB resmi dan panduan kesiapsiagaan.
+- **Untuk Analis & Peneliti:** *Lab Spasial & AI* interaktif untuk eksplorasi hotspot spasial, analisis seismisitas, deteksi anomali multivariat, dan ekspor data siap olah ke QGIS/ArcGIS.
 
 ---
 
 ## Fitur Utama
 
-- **Beranda Terpadu (Nasional & Sekitar Saya):** 4 kartu ringkasan (Gunung Api, Gempa Bumi, Tsunami, Gerakan Tanah) dan linimasa gabungan seluruh bahaya serta filter lokasi berbasis GPS / kota pantauan.
-- **Statistika Deskriptif Gunung Api:** Grafik EWMA *control chart*, *Z-score* & persentil aktivitas harian, mawar angin sebaran abu VONA, dan ringkasan deskriptif dengan label terpisah dari status resmi PVMBG.
-- **Peta Bahaya Resmi (WMS PVMBG):** Menampilkan 5 layer resmi `pmbgi:*` (`KRB_GA_2023_KSP`, `ga_rek`, `krb_gempa_bumi_indonesia`, `krb_tsunami_indonesia`, `peta_potensi_tsunami_indonesia`) apa adanya melalui proxy backend ber-cache TTL 24 jam, dilengkapi pengecekan posisi pengguna terhadap zona bahaya.
-- **Pusat Peringatan Dini, Panduan & Diskusi:** Ringkasan peringatan aktif berbasis radius, panduan kesiapsiagaan BNPB/PVMBG, serta kanal diskusi warga.
+### 1. Mode Warga (Citizen-Friendly UX)
+- **Beranda Terpadu (Nasional & Sekitar Saya):** 4 kartu ringkasan bahaya geologi, linimasa gabungan *real-time*, dan filter radius berbasis GPS / kota pantauan.
+- **Peta Bahaya Resmi (PVMBG GeoServer WMS):** Menampilkan 5 layer resmi `pmbgi:*` (`KRB_GA_2023_KSP`, `ga_rek`, `krb_gempa_bumi_indonesia`, `krb_tsunami_indonesia`, `peta_potensi_tsunami_indonesia`) apa adanya melalui proxy backend ber-cache TTL 24 jam, dilengkapi 2D Gaussian KDE dan pengecekan posisi pengguna terhadap zona bahaya.
+- **Notifikasi, Panduan & Diskusi:** Ringkasan peringatan aktif berbasis radius, panduan kesiapsiagaan BNPB/PVMBG, serta kanal diskusi warga.
+
+### 2. Mode Analis (`Lab Spasial & AI`)
+- **Spatial Analytics:** Validasi QC GIS (`EPSG:4326`), matriks bobot spasial $W$ (*k*-NN & *Distance Band*), **Global Moran's I**, **Local Moran's I (LISA Hotspot)** GeoJSON, **Gutenberg-Richter *b-value***, serta **EWMA & CUSUM Control Chart**.
+- **100% Local AI/ML (`scikit-learn`):** Deteksi anomali multivariat **Isolation Forest**, **Explainable Multi-Hazard Composite Risk Scorer (0–100)**, dan **Deterministic AI Brief** (nol biaya API eksternal).
+- **Ekspor 1-Klik:** Unduh hasil analisis dalam format **GeoJSON** (QGIS/ArcGIS), **CSV** (*AI-scored*), dan laporan **Markdown (`.md`)**.
 
 ---
 
-## Arsitektur & Kepatuhan Open Source
+## Arsitektur Sistem
 
-Seluruh komponen SwaraBumi menggunakan **100% perangkat lunak open source** tanpa komponen proprietary (rincian lengkap versi dan lisensi ada di [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md)):
+```text
+┌───────────────────────────────────────────────────────────────────┐
+│                         Sumber Data Terbuka                       │
+│  BMKG TEWS  ·  USGS FDSN GeoJSON  ·  Open-Meteo  ·  PVMBG WMS     │
+└───────────────────────────────┬───────────────────────────────────┘
+                                │
+                                ▼
+┌───────────────────────────────────────────────────────────────────┐
+│                    Backend (FastAPI · Python)                     │
+│  • open_data_hub.py     Integrasi feed terbuka + fallback cache   │
+│  • magma_client.py      Proxy WMS & auth rate-limited (1x/jam)    │
+│  • spatial_analytics.py Global/Local Moran's I, b-value, EWMA     │
+│  • ai_engine.py         Isolation Forest + Risk Scorer (0–100)    │
+└───────────────────────────────┬───────────────────────────────────┘
+                                │ REST JSON / GeoJSON / WMS PNG
+                                ▼
+┌───────────────────────────────────────────────────────────────────┐
+│              Frontend (React 18 · Vite 5 · Tailwind 4)            │
+│  • Mode Warga   Beranda, Peta WMS, Notifikasi, Panduan, Diskusi   │
+│  • Lab Spasial  Apache ECharts, Leaflet + Heat, Ekspor 1-Klik     │
+└───────────────────────────────────────────────────────────────────┘
+```
 
-- **Backend:** Python, FastAPI (MIT), Uvicorn (BSD-3-Clause), `httpx` (BSD-3-Clause), `pandas`/`numpy`/`scipy`/`statsmodels` (BSD-3-Clause), `lifelines` (MIT). Token MAGMA & cache data/tile WMS disimpan lokal di server (JSON/SQLite) dengan batas login maksimal 1x/jam, interval *polling* minimal 3 detik, dan cache TTL WMS 24 jam.
-- **Frontend:** React (MIT), Vite (MIT), Tailwind CSS (MIT), Apache ECharts (Apache-2.0), Leaflet & `leaflet.heat` (BSD-2-Clause), `lucide-react` (ISC), OpenStreetMap (ODbL).
+### Tech Stack
+
+| Layer | Teknologi |
+| :--- | :--- |
+| **Backend** | Python, FastAPI, Uvicorn, `httpx`, `pydantic-settings`, `python-dotenv` |
+| **Spatial & ML** | `numpy`, `scipy`, `scikit-learn` (Isolation Forest, Risk Scoring) |
+| **Frontend** | React 18, Vite 5, Tailwind CSS 4, `lucide-react` |
+| **Visualisasi & GIS** | Apache ECharts 5, Leaflet 1.9, `leaflet.heat`, OpenStreetMap |
+| **Testing & Audit** | Vitest, Testing Library, `pytest`, `pip-audit`, `npm audit` |
 
 ---
 
-## Cara Menjalankan Secara Lokal
+## Endpoint API Utama
 
-### 1. Backend (FastAPI + Python)
+| Endpoint | Deskripsi |
+| :--- | :--- |
+| `GET /api/health` | Status layanan backend |
+| `GET /api/volcanoes` | Daftar & status resmi gunung api |
+| `GET /api/volcanoes/{id}/analytics` | Statistika deskriptif gunung api (EWMA, *Z-score*, mawar angin) |
+| `GET /api/geohazards/feed` | Linimasa gabungan 4 bahaya geologi |
+| `GET /api/hazards/density` | Titik kepadatan kejadian untuk heatmap Leaflet |
+| `GET /api/geohazard/my-location?lat=&lng=` | Pengecekan potensi bahaya di koordinat pengguna |
+| `GET /api/geohazard/wms` | Proxy tile WMS resmi PVMBG (`pmbgi:*`) ber-cache TTL 24 jam |
+| `GET /api/spatial/lisa` | Global Moran's I & LISA GeoJSON `FeatureCollection` |
+| `GET /api/spatial/seismicity` | Gutenberg-Richter *b-value*, sebaran kedalaman, & EWMA/CUSUM |
+| `GET /api/ai/anomalies` | Deteksi anomali multivariat dengan Isolation Forest |
+| `GET /api/ai/risk-assessment?lat=&lng=` | Explainable Multi-Hazard Risk Score + Deterministic Brief |
+| `GET /api/spatial/export?format=geojson\|csv\|markdown` | Ekspor data spasial & laporan analisis |
+
+Dokumentasi interaktif Swagger tersedia di: `https://swarabumi-production.up.railway.app/docs`
+
+---
+
+## Menjalankan Secara Lokal
+
+### 1. Backend (FastAPI)
 ```bash
 cd backend
 python -m venv .venv
+
 # Windows PowerShell:
 .venv\Scripts\Activate.ps1
-# Linux/macOS:
+# Linux / macOS:
 # source .venv/bin/activate
 
 pip install -r requirements.txt
 copy ..\.env.example .env
-# Isi MAGMA_APP_ID dan MAGMA_SECRET_KEY di backend/.env lalu set USE_MOCK_DATA=false
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
-Dokumentasi API interaktif otomatis tersedia di `http://127.0.0.1:8000/docs`.
+API berjalan di `http://127.0.0.1:8000` (Swagger: `/docs`).
 
 ### 2. Frontend (React + Vite)
 ```bash
@@ -96,13 +124,26 @@ Aplikasi web berjalan di `http://127.0.0.1:5173`.
 
 ---
 
-## Checklist Kepatuhan MAGMA API Hackathon 2026
+## Dokumentasi & Kepatuhan (MAGMA API Hackathon 2026)
+
+| Dokumen | Tautan |
+| :--- | :--- |
+| **Kontrak API & Pemetaan MAGMA v2** | [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) |
+| **Daftar Komponen & Lisensi Open Source** | [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md) |
+| **Hasil Audit Keamanan (`pip-audit` & `npm audit`)** | [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md) |
+| **Catatan Penggunaan Asisten AI** | [`docs/AI_USAGE.md`](docs/AI_USAGE.md) |
+| **Skrip Demo** | [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
+
+<details>
+<summary><strong>Checklist Kepatuhan MAGMA API Hackathon 2026</strong></summary>
 
 - [x] **Kredensial aman:** `MAGMA_APP_ID`, `MAGMA_SECRET_KEY`, dan bearer token hanya disimpan di backend (`.env` & `backend/data/`), tidak pernah masuk ke kode atau riwayat Git.
 - [x] **Batas penggunaan API:** Login maksimal 1x per jam (`MIN_LOGIN_INTERVAL_SECONDS = 3600`), token disimpan persisten & dipakai ulang, interval *polling* >= 3 detik, dan hasil API serta tile WMS selalu di-*cache*.
-- [x] **Atribusi resmi:** Setiap tampilan mencantumkan sumber `"MAGMA Indonesia, PVMBG"`, waktu pembaruan terakhir, dan keterangan bukan kanal peringatan resmi PVMBG.
+- [x] **Atribusi resmi:** Setiap tampilan mencantumkan sumber resmi, waktu pembaruan terakhir, dan keterangan bukan kanal peringatan resmi PVMBG.
 - [x] **Tanpa tafsir ulang status:** Status dan level resmi ditampilkan apa adanya; analisis statistik diberi label terpisah.
-- [x] **Peta potensi/kerentanan resmi:** KRB Gunungapi, Zona Rekomendasi, KRB Gempa, KRB Tsunami, dan Peta Potensi Tsunami ditampilkan langsung dari layer WMS `pmbgi:*` tanpa diprediksi ulang, dengan penanda bila tile gagal dimuat.
+- [x] **Peta potensi/kerentanan resmi:** 5 layer WMS `pmbgi:*` ditampilkan langsung tanpa diprediksi ulang, dengan penanda bila tile gagal dimuat.
 - [x] **Tanpa logo instansi:** Tidak menggunakan logo PVMBG, Badan Geologi, maupun Kementerian ESDM.
-- [x] **Open source & lisensi:** Seluruh library tercatat nama, versi, sumber, dan lisensinya di [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md).
-- [x] **Audit keamanan & AI:** Hasil `pip-audit` dan `npm audit` dicatat di [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md), dan penggunaan asisten AI dicatat di [`docs/AI_USAGE.md`](docs/AI_USAGE.md).
+- [x] **Open source & lisensi:** Seluruh library tercatat di [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md).
+- [x] **Audit keamanan & AI:** Dicatat di [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md) dan [`docs/AI_USAGE.md`](docs/AI_USAGE.md).
+
+</details>
