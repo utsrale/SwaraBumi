@@ -16,7 +16,7 @@ import LocationSearchBox from "./LocationSearchBox.jsx";
 const NAV_ITEMS = [
   { id: "beranda", label: "Beranda" },
   { id: "peta", label: "Peta" },
-  { id: "lab", label: "Lab Spasial" },
+  { id: "lab", label: "Analisis" },
   { id: "diskusi", label: "Diskusi" },
   { id: "panduan", label: "Panduan" },
   { id: "menu", label: "Menu" },

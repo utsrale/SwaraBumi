@@ -742,6 +742,9 @@ export default function App() {
           {activeTab === "lab" && (
             <SpatialLabView
               userLocation={userLocation}
+              locationStatus={locationStatus}
+              onChangeLocation={handleChangeLocation}
+              onUseGps={handleUseGps}
               theme={theme}
               cvdMode={cvdMode}
               complianceProps={complianceProps}

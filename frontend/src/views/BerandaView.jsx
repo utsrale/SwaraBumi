@@ -1802,7 +1802,7 @@ export default function BerandaView({
                 onClick={onOpenLab}
                 className="w-full min-h-[44px] px-4 rounded-[10px] border border-[var(--line-strong)] hover:border-[var(--accent)] bg-[var(--surface-subtle)] text-xs font-bold text-[var(--ink)] flex items-center justify-center transition-colors"
               >
-                <span>Buka Lab Spasial (Mode Analis)</span>
+                <span>Lihat Analisis Lengkap</span>
               </button>
             )}
           </section>
