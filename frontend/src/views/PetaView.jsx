@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import LocationSearchBox from "../components/LocationSearchBox.jsx";
+import { t } from "../utils/i18n.js";
 import {
   WMS_PROXY_URL,
   getAiRiskAssessment,
@@ -106,6 +107,7 @@ export default function PetaView({
   locationStatus,
   onChangeLocation,
   onUseGps,
+  lang = "id",
   complianceProps,
 }) {
   const [activeLayer, setActiveLayer] = useState(
@@ -409,7 +411,7 @@ export default function PetaView({
         <div className="pointer-events-auto rounded-[14px] border border-[var(--line)] bg-[var(--surface)]/95 shadow-sm p-2">
           <LocationSearchBox
             compact
-            placeholder="Cari desa, kecamatan, kota di peta..."
+            placeholder={t(lang, "map_search_placeholder")}
             locationStatus={locationStatus}
             onUseGps={() => {
               onUseGps?.();
@@ -449,7 +451,7 @@ export default function PetaView({
                 : "bg-[var(--surface)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]"
             }`}
           >
-            Gempa Live
+            {t(lang, "map_chip_quakes")}
           </button>
 
           <button
@@ -461,7 +463,7 @@ export default function PetaView({
                 : "bg-[var(--surface)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]"
             }`}
           >
-            {lisaLoading ? "Memuat LISA..." : "Hotspot LISA"}
+            {lisaLoading ? "..." : t(lang, "map_chip_lisa")}
           </button>
         </div>
       </div>
@@ -495,7 +497,7 @@ export default function PetaView({
           className="absolute top-3 right-3 z-[450] min-h-[40px] px-3.5 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] shadow-sm inline-flex items-center gap-2 text-xs font-bold"
         >
           <Layers size={15} className="text-[var(--accent)]" aria-hidden="true" />
-          <span>Info &amp; Legenda</span>
+          <span>{t(lang, "map_info_legend")}</span>
         </button>
       ) : (
         <aside
@@ -507,7 +509,7 @@ export default function PetaView({
             <div className="flex items-center gap-2 min-w-0">
               <MapPin size={16} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
               <h2 className="text-sm font-extrabold text-[var(--ink)] truncate">
-                {pinPoint ? "Cek Titik Ini" : "Info & Legenda Peta"}
+                {pinPoint ? t(lang, "map_inspect_title") : t(lang, "map_info_legend")}
               </h2>
             </div>
             <button
@@ -526,9 +528,7 @@ export default function PetaView({
             {!pinPoint ? (
               <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5 text-xs text-[var(--ink)] leading-relaxed flex gap-2.5">
                 <Info size={16} className="text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  Klik titik mana saja di peta untuk memeriksa zona KRB PVMBG, gunung terdekat, curah hujan, dan kondisi risiko di lokasi tersebut.
-                </span>
+                <span>{t(lang, "map_inspect_hint")}</span>
               </div>
             ) : pinLoading ? (
               <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface-subtle)] p-4 text-xs font-semibold text-[var(--muted)]">
@@ -607,10 +607,10 @@ export default function PetaView({
                   {pinSavedToast ? (
                     <>
                       <Check size={14} aria-hidden="true" />
-                      Dijadikan lokasi utama
+                      {t(lang, "map_primary_saved")}
                     </>
                   ) : (
-                    <span>Jadikan lokasi utama</span>
+                    <span>{t(lang, "map_set_primary")}</span>
                   )}
                 </button>
               </div>

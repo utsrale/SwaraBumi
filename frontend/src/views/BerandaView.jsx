@@ -28,8 +28,9 @@ import {
   getDominantWindDirection,
 } from "../utils/citizenTranslate.js";
 import { buildHazardTimeline } from "../utils/timeline.js";
+import { t } from "../utils/i18n.js";
 
-const RADIUS_OPTIONS = [50, 100, 250];
+const RADIUS_OPTIONS = [25, 50, 100, 250, 500];
 
 function sanitizeNoEmDash(text) {
   return String(text || "").replace(/\s*—\s*/g, ", ");
@@ -211,6 +212,7 @@ export default function BerandaView({
   onOpenLab,
   locationRisk = null,
   spatialSummary = null,
+  lang = "id",
 }) {
   const [scope, setScope] = useState("nasional");
   const [subview, setSubview] = useState(null); // null | "daftar" | "gunung" | "gempa" | "tsunami" | "longsor"
@@ -420,18 +422,18 @@ export default function BerandaView({
     return [
       {
         id: "kondisi_lokasi",
-        label: "Kondisi lokasi Anda",
+        label: t(lang, "card_condition"),
         value: citizenStatus.badgeText,
         sublabel: simplifyTopDriver(locationRisk?.brief?.top_driver),
         onClick: () => onOpenPeta("semua"),
       },
       {
         id: "gempa_bumi",
-        label: "Gempa dan tsunami",
+        label: t(lang, "card_quake"),
         value:
           activeTsunamiCount > 0
             ? `${activeTsunamiCount} peringatan tsunami`
-            : "Aman tsunami",
+            : t(lang, "tsunami_safe"),
         sublabel: nearestEarthquake
           ? `Terdekat ${Math.round(nearestEarthquake.distanceKm)} km (M ${formatDecimalId(nearestEarthquake.magnitude, 1)})`
           : `${enrichedEarthquakes.length} gempa tercatat`,
@@ -445,7 +447,7 @@ export default function BerandaView({
       },
       {
         id: "gerakan_tanah",
-        label: "Cuaca dan longsor",
+        label: t(lang, "card_weather"),
         value: rainInfo.label,
         sublabel: rainInfo.sublabel,
         onClick: () => {
@@ -457,7 +459,7 @@ export default function BerandaView({
       },
       {
         id: "gunung_api",
-        label: "Gunung terdekat",
+        label: t(lang, "card_volcano"),
         value: nearestVolcano
           ? `${nearestVolcano.name}, ${Math.round(nearestVolcano.distanceKm)} km`
           : `${enrichedVolcanoes.length} gunung`,
@@ -1178,7 +1180,7 @@ export default function BerandaView({
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
               }`}
             >
-              Nasional
+              {t(lang, "scope_national")}
             </button>
             <button
               type="button"
@@ -1190,7 +1192,7 @@ export default function BerandaView({
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
               }`}
             >
-              Sekitar saya
+              {t(lang, "scope_nearby")}
             </button>
           </div>
 
@@ -1423,7 +1425,7 @@ export default function BerandaView({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2 pt-2 border-t border-[var(--line)]">
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--line)]">
             <span className="text-xs font-semibold text-[var(--muted)]">
               Radius:
             </span>
@@ -1434,13 +1436,26 @@ export default function BerandaView({
                 onClick={() => onChangeRadius(r)}
                 className={`px-2.5 py-1 rounded-[10px] border text-xs font-bold ${
                   radiusKm === r
-                    ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--surface)]"
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                     : "border-[var(--line-strong)] bg-[var(--canvas)] text-[var(--muted)]"
                 }`}
               >
                 {r} km
               </button>
             ))}
+            <div className="flex items-center gap-1 ml-auto">
+              <input
+                type="number"
+                min={10}
+                max={500}
+                step={5}
+                value={radiusKm}
+                onChange={(e) => onChangeRadius(e.target.value)}
+                aria-label="Radius kustom km"
+                className="w-16 px-2 py-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--canvas)] text-xs font-bold text-[var(--ink)] text-right tabular-nums"
+              />
+              <span className="text-xs font-semibold text-[var(--muted)]">km</span>
+            </div>
           </div>
         </section>
       )}
@@ -1491,7 +1506,7 @@ export default function BerandaView({
                 onClick={onOpenPanduan}
                 className="min-h-[44px] px-4 rounded-[10px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] text-sm font-bold transition-colors"
               >
-                Lihat panduan siaga
+                {t(lang, "hero_btn_guide")}
               </button>
               <a
                 href={whatsAppShareUrl}
@@ -1500,7 +1515,7 @@ export default function BerandaView({
                 className="min-h-[44px] px-4 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--ink)] text-sm font-bold inline-flex items-center gap-2 transition-colors"
               >
                 <Share2 size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Bagikan ke WhatsApp</span>
+                <span>{t(lang, "hero_btn_wa")}</span>
               </a>
             </div>
           </div>
@@ -1508,7 +1523,7 @@ export default function BerandaView({
           <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-[var(--line)] bg-[var(--surface-subtle)] p-5 sm:p-6 flex flex-col justify-between gap-4">
             <div className="space-y-3">
               <h3 className="text-sm font-extrabold text-[var(--ink)]">
-                Langkah siaga hari ini
+                {t(lang, "hero_steps_title")}
               </h3>
               <ol className="space-y-2.5 text-xs sm:text-sm text-[var(--ink)] leading-relaxed">
                 {dailyActions.map((step, idx) => (
@@ -1524,7 +1539,7 @@ export default function BerandaView({
 
             <div className="pt-3 border-t border-[var(--line)] flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-[var(--muted)] mr-1">
-                Nomor darurat:
+                {t(lang, "hero_emergency_label")}
               </span>
               <a
                 href="tel:112"
@@ -1590,7 +1605,7 @@ export default function BerandaView({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--ink)]">
-                Linimasa kejadian
+                {t(lang, "timeline_title")}
               </h2>
               <span className="px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] tabular-nums">
                 {totalTimelineItems}
@@ -1771,7 +1786,7 @@ export default function BerandaView({
           >
             <div className="space-y-0.5">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                Pantauan terdekat
+                {t(lang, "sidebar_nearby")}
               </div>
               <div className="text-base font-extrabold text-[var(--ink)] truncate">
                 {nearbyAlert
@@ -1793,7 +1808,7 @@ export default function BerandaView({
               onClick={() => onOpenPeta("semua")}
               className="w-full min-h-[44px] px-4 rounded-[10px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
             >
-              <span>Cek posisi di Peta KRB</span>
+              <span>{t(lang, "sidebar_open_map")}</span>
             </button>
 
             {onOpenLab && (
@@ -1802,7 +1817,7 @@ export default function BerandaView({
                 onClick={onOpenLab}
                 className="w-full min-h-[44px] px-4 rounded-[10px] border border-[var(--line-strong)] hover:border-[var(--accent)] bg-[var(--surface-subtle)] text-xs font-bold text-[var(--ink)] flex items-center justify-center transition-colors"
               >
-                <span>Lihat Analisis Lengkap</span>
+                <span>{t(lang, "sidebar_open_analysis")}</span>
               </button>
             )}
           </section>

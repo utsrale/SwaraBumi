@@ -12,14 +12,15 @@ import {
   Sun,
 } from "lucide-react";
 import LocationSearchBox from "./LocationSearchBox.jsx";
+import { t } from "../utils/i18n.js";
 
 const NAV_ITEMS = [
-  { id: "beranda", label: "Beranda" },
-  { id: "peta", label: "Peta" },
-  { id: "lab", label: "Analisis" },
-  { id: "diskusi", label: "Diskusi" },
-  { id: "panduan", label: "Panduan" },
-  { id: "menu", label: "Menu" },
+  { id: "beranda", labelKey: "nav_beranda" },
+  { id: "peta", labelKey: "nav_peta" },
+  { id: "lab", labelKey: "nav_lab" },
+  { id: "diskusi", labelKey: "nav_diskusi" },
+  { id: "panduan", labelKey: "nav_panduan" },
+  { id: "menu", labelKey: "nav_menu" },
 ];
 
 const NAV_ICONS = {
@@ -44,6 +45,7 @@ export default function AppShell({
   earlyWarningBanner = null,
   showBrandHeader = true,
   fullBleed = false,
+  lang = "id",
   weatherPill = null,
   onChangeLocation,
   onUseGps,
@@ -120,7 +122,7 @@ export default function AppShell({
                       : "border-transparent font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  {item.label}
+                  {t(lang, item.labelKey)}
                 </button>
               );
             })}
@@ -254,7 +256,7 @@ export default function AppShell({
               }`}
             >
               <NavIcon id={item.id} />
-              <span>{item.label}</span>
+              <span>{t(lang, item.labelKey)}</span>
             </button>
           );
         })}

@@ -15,6 +15,7 @@ import {
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import EChartBox from "../components/EChartBox.jsx";
 import LocationSearchBox from "../components/LocationSearchBox.jsx";
+import { t } from "../utils/i18n.js";
 import {
   getAiAnomalies,
   getAiRiskAssessment,
@@ -77,6 +78,7 @@ export default function SpatialLabView({
   onUseGps,
   theme = "light",
   cvdMode = false,
+  lang = "id",
   complianceProps,
 }) {
   const [viewMode, setViewMode] = useState("warga"); // "warga" | "analis"
@@ -384,13 +386,13 @@ export default function SpatialLabView({
           <div className="space-y-1">
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--ink)]">
               {viewMode === "warga"
-                ? "Analisis Kondisi & Sekitar Anda"
-                : "Lab Spasial & Skor Risiko Multi-Bahaya"}
+                ? t(lang, "analysis_citizen_title")
+                : t(lang, "analysis_analyst_title")}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--muted)] max-w-2xl">
               {viewMode === "warga"
-                ? "Ringkasan risiko wilayah, prakiraan curah hujan 14 hari, daerah paling sering gempa, dan gempa tidak biasa dalam bahasa sehari-hari."
-                : "Pipeline GIS (CRS QC, Spatial Weights, Global Moran's I, LISA Hotspot, Gutenberg-Richter) & Machine Learning lokal (Isolation Forest & Explainable Risk Scorer)."}
+                ? t(lang, "analysis_citizen_sub")
+                : t(lang, "analysis_analyst_sub")}
             </p>
           </div>
 
@@ -407,7 +409,7 @@ export default function SpatialLabView({
               }`}
             >
               <Users size={14} aria-hidden="true" />
-              <span>Mode Warga (Ringkas)</span>
+              <span>{t(lang, "mode_citizen")}</span>
             </button>
             <button
               type="button"
@@ -420,7 +422,7 @@ export default function SpatialLabView({
               }`}
             >
               <FlaskConical size={14} aria-hidden="true" />
-              <span>Mode Analis (Teknis)</span>
+              <span>{t(lang, "mode_analyst")}</span>
             </button>
           </div>
         </div>
@@ -575,7 +577,7 @@ export default function SpatialLabView({
                 <CloudRain size={18} className="text-[var(--accent)]" aria-hidden="true" />
                 <div>
                   <h2 className="text-base font-extrabold text-[var(--ink)]">
-                    Riwayat &amp; Prakiraan Curah Hujan 14 Hari
+                    {t(lang, "analysis_sec1_rain")}
                   </h2>
                   <p className="text-xs text-[var(--muted)]">
                     Membantu memantau potensi longsor dan banjir lahar hujan di {cityShort}
@@ -593,7 +595,7 @@ export default function SpatialLabView({
                 <Layers size={18} className="text-[var(--accent)]" aria-hidden="true" />
                 <div>
                   <h2 className="text-base font-extrabold text-[var(--ink)]">
-                    Peta Wilayah Paling Sering Gempa (30 Hari Terakhir)
+                    {t(lang, "analysis_sec2_map")}
                   </h2>
                   <p className="text-xs text-[var(--muted)]">
                     Klik kotak warna di peta untuk melihat jumlah gempa dan guncangan terbesar di wilayah tersebut.
@@ -626,7 +628,7 @@ export default function SpatialLabView({
               <ShieldAlert size={18} className="text-[var(--status-3)]" aria-hidden="true" />
               <div>
                 <h2 className="text-base font-extrabold text-[var(--ink)]">
-                  Gempa Tidak Biasa Bulan Ini
+                  {t(lang, "analysis_sec3_anomalies")}
                 </h2>
                 <p className="text-xs text-[var(--muted)]">
                   Kejadian gempa yang kekuatannya, kedalamannya, atau frekuensinya berbeda dari pola biasa di Indonesia.

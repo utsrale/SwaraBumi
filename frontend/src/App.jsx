@@ -37,6 +37,7 @@ import {
 } from "./utils/storage.js";
 
 const THEME_KEY = "swarabumi_theme_v2";
+const LANG_KEY = "swarabumi_lang_v1";
 const CVD_KEY = "swarabumi_cvd_v1";
 const RADIUS_KEY = "swarabumi_radius_km_v1";
 const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v1";
@@ -57,6 +58,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("beranda");
   const [showNotifikasi, setShowNotifikasi] = useState(false);
   const [theme, setTheme] = useState(() => loadStorage(THEME_KEY, "light"));
+  const [lang, setLang] = useState(() => loadStorage(LANG_KEY, "id"));
   const [cvdMode, setCvdMode] = useState(() => loadStorage(CVD_KEY, false));
   const [userLocation, setUserLocation] = useState(
     () => loadStorage(MANUAL_LOCATION_KEY, null) || DEFAULT_USER_LOCATION
@@ -126,6 +128,11 @@ export default function App() {
     saveStorage(THEME_KEY, theme);
     saveStorage(CVD_KEY, cvdMode);
   }, [theme, cvdMode]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    saveStorage(LANG_KEY, lang);
+  }, [lang]);
 
   // Initial load & timed cache revalidation
   useEffect(() => {
@@ -208,8 +215,9 @@ export default function App() {
   }, []);
 
   const handleChangeRadius = useCallback((nextRadius) => {
-    setRadiusKm(nextRadius);
-    saveStorage(RADIUS_KEY, nextRadius);
+    const clamped = Math.max(10, Math.min(500, Math.round(Number(nextRadius) || 100)));
+    setRadiusKm(clamped);
+    saveStorage(RADIUS_KEY, clamped);
   }, []);
 
   const handleSelectVolcano = useCallback((id) => {
@@ -609,6 +617,7 @@ export default function App() {
       onOpenNotifikasi={() => setShowNotifikasi(true)}
       activeWarningCount={activeWarnings.length}
       fullBleed={!showNotifikasi && activeTab === "peta"}
+      lang={lang}
       weatherPill={weatherPill}
       onChangeLocation={handleChangeLocation}
       onUseGps={handleUseGps}
@@ -713,6 +722,7 @@ export default function App() {
               onOpenLab={() => setActiveTab("lab")}
               locationRisk={locationRisk}
               spatialSummary={spatialSummary}
+              lang={lang}
             />
           )}
 
@@ -735,6 +745,7 @@ export default function App() {
               onRemoveSavedLocation={handleRemoveSavedLocation}
               onUseGps={handleUseGps}
               theme={theme}
+              lang={lang}
               complianceProps={complianceProps}
             />
           )}
@@ -747,6 +758,7 @@ export default function App() {
               onUseGps={handleUseGps}
               theme={theme}
               cvdMode={cvdMode}
+              lang={lang}
               complianceProps={complianceProps}
             />
           )}
@@ -766,6 +778,8 @@ export default function App() {
 
           {activeTab === "menu" && (
             <MenuView
+              lang={lang}
+              onChangeLang={setLang}
               theme={theme}
               onToggleTheme={handleToggleTheme}
               cvdMode={cvdMode}
