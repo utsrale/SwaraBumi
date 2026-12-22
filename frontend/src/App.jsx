@@ -243,7 +243,7 @@ export default function App() {
     setLocationStatus("detecting");
     setLocationError("");
 
-    const onSuccess = (pos) => {
+    const onSuccess = (pos, isRefinement = false) => {
       userPickedVolcanoRef.current = false;
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
@@ -289,6 +289,17 @@ export default function App() {
         .catch(() => {
           // Keep baseLabel silently if reverse lookup fails
         });
+
+      // Silently try high-accuracy refinement in background if initial lock is coarse
+      if (!isRefinement && accuracyM !== null && accuracyM > 1000) {
+        navigator.geolocation.getCurrentPosition(
+          (refinedPos) => onSuccess(refinedPos, true),
+          () => {
+            // Silently ignore refinement failure so working location is preserved
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      }
     };
 
     const handleFailure = (err) => {
@@ -313,20 +324,11 @@ export default function App() {
       setLocationError(message);
     };
 
+    // Fast-first lock so desktop/laptop browsers resolve immediately without hanging
     navigator.geolocation.getCurrentPosition(
-      onSuccess,
-      (err) => {
-        if (err?.code === 2 || err?.code === 3) {
-          navigator.geolocation.getCurrentPosition(
-            onSuccess,
-            handleFailure,
-            { enableHighAccuracy: false, timeout: 8000, maximumAge: 0 }
-          );
-        } else {
-          handleFailure(err);
-        }
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      (pos) => onSuccess(pos, false),
+      handleFailure,
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
     );
   }, []);
 

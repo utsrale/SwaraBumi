@@ -4,23 +4,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --canvas: #F4F7F9;
-  --backdrop: #F4F7F9;
+  --canvas: #F8FBFF;
+  --backdrop: #F8FBFF;
   --surface: #FFFFFF;
-  --surface-subtle: #EDF5F7;
-  --line: #DCE6EC;
-  --line-strong: #C5D4DD;
+  --surface-subtle: #EBF6FF;
+  --line: #DCEAF7;
+  --line-strong: #BFD8F0;
   --ink: #0F172A;
   --muted: #475569;
-  --accent: #0F5C6E;
-  --accent-hover: #0B4350;
-  --accent-soft: #E6F3F6;
+  --accent: #0284C7;
+  --accent-hover: #0369A1;
+  --accent-soft: #E0F2FE;
   --on-accent: #FFFFFF;
 
-  --info-bg: #EDF5F7;
-  --info-border: #D2E4E9;
-  --info-ink: #1E3A44;
-  --info-accent: #0F5C6E;
+  --info-bg: #F0F9FF;
+  --info-border: #BAE6FD;
+  --info-ink: #0C4A6E;
+  --info-accent: #0284C7;
 
   --status-1: #64748B;
   --status-2: #D97706;
@@ -34,31 +34,31 @@
 
   --gempa-bg: #F8FAFC;
   --gempa-ink: #334155;
-  --tsunami-bg: #EDF5F7;
-  --tsunami-ink: #0F5C6E;
-  --tsunami-hero: #0F5C6E;
+  --tsunami-bg: #E0F2FE;
+  --tsunami-ink: #0284C7;
+  --tsunami-hero: #0284C7;
   --longsor-bg: #F8FAFC;
   --longsor-ink: #334155;
 }
 
 .dark {
-  --canvas: #0B1116;
-  --backdrop: #0B1116;
-  --surface: #111A21;
-  --surface-subtle: #16242E;
-  --line: #22323E;
-  --line-strong: #324858;
+  --canvas: #0B1220;
+  --backdrop: #0B1220;
+  --surface: #111B2E;
+  --surface-subtle: #16243D;
+  --line: #223452;
+  --line-strong: #324C75;
   --ink: #F1F5F9;
   --muted: #94A3B8;
-  --accent: #2DD4BF;
-  --accent-hover: #5EEAD4;
-  --accent-soft: #122E34;
-  --on-accent: #071318;
+  --accent: #38BDF8;
+  --accent-hover: #7DD3FC;
+  --accent-soft: #0C2A45;
+  --on-accent: #081320;
 
-  --info-bg: #111A21;
-  --info-border: #22323E;
-  --info-ink: #CBD5E1;
-  --info-accent: #2DD4BF;
+  --info-bg: #111B2E;
+  --info-border: #223452;
+  --info-ink: #BAE6FD;
+  --info-accent: #38BDF8;
 
   --status-1: #71717A;
   --status-2: #F59E0B;
