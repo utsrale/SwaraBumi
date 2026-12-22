@@ -269,7 +269,7 @@ export default function App() {
     setLocationStatus("detecting");
     setLocationError("");
 
-    const onSuccess = (pos, isRefinement = false) => {
+    const onSuccess = (pos) => {
       userPickedVolcanoRef.current = false;
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
@@ -278,9 +278,12 @@ export default function App() {
           ? Math.round(pos.coords.accuracy)
           : null;
       const isLowAccuracy = accuracyM !== null && accuracyM > 2000;
-      const baseLabel = isLowAccuracy
-        ? `Perkiraan Jaringan (±${(accuracyM / 1000).toFixed(1)} km)`
-        : "Lokasi GPS Anda";
+      const isIpGuess = accuracyM !== null && accuracyM > 5000;
+      const baseLabel = isIpGuess
+        ? `Perkiraan IP (±${(accuracyM / 1000).toFixed(1)} km)`
+        : isLowAccuracy
+          ? `Perkiraan Jaringan (±${(accuracyM / 1000).toFixed(1)} km)`
+          : "Lokasi GPS Anda";
       setUserLocation({
         id: "gps",
         label: baseLabel,
@@ -291,7 +294,7 @@ export default function App() {
       setLocationStatus("granted");
       setLocationError(
         isLowAccuracy
-          ? `Akurasi lokasi perangkat rendah (±${(accuracyM / 1000).toFixed(1)} km, perkiraan IP/Wi-Fi). Pilih kota manual jika kurang tepat.`
+          ? `Akurasi lokasi perangkat rendah (±${(accuracyM / 1000).toFixed(1)} km, perkiraan IP jaringan/ISP). Pilih kecamatan/kota manual di bilah atas agar akurat.`
           : ""
       );
 
@@ -304,28 +307,20 @@ export default function App() {
           const prov = formatTitleCaseId(d.provinsi);
           const placeLabel = [kab, prov].filter(Boolean).join(", ");
           if (!placeLabel) return;
+          const finalLabel = isIpGuess
+            ? `${placeLabel} (Perkiraan IP)`
+            : placeLabel;
           setUserLocation((prev) =>
             prev.id === "gps" &&
             Math.abs(prev.lat - lat) < 0.001 &&
             Math.abs(prev.lng - lng) < 0.001
-              ? { ...prev, label: placeLabel }
+              ? { ...prev, label: finalLabel }
               : prev
           );
         })
         .catch(() => {
           // Keep baseLabel silently if reverse lookup fails
         });
-
-      // Silently try high-accuracy refinement in background if initial lock is coarse
-      if (!isRefinement && accuracyM !== null && accuracyM > 1000) {
-        navigator.geolocation.getCurrentPosition(
-          (refinedPos) => onSuccess(refinedPos, true),
-          () => {
-            // Silently ignore refinement failure so working location is preserved
-          },
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-        );
-      }
     };
 
     const handleFailure = (err) => {
@@ -350,11 +345,21 @@ export default function App() {
       setLocationError(message);
     };
 
-    // Fast-first lock so desktop/laptop browsers resolve immediately without hanging
+    // Try high-accuracy GPS/Wi-Fi first so desktop browsers avoid coarse ISP IP gateways
     navigator.geolocation.getCurrentPosition(
-      (pos) => onSuccess(pos, false),
-      handleFailure,
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      onSuccess,
+      (highAccErr) => {
+        if (highAccErr?.code === 1) {
+          handleFailure(highAccErr);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(onSuccess, handleFailure, {
+          enableHighAccuracy: false,
+          timeout: 6000,
+          maximumAge: 60000,
+        });
+      },
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
     );
   }, []);
 
