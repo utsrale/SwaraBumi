@@ -405,7 +405,7 @@ export default function PetaView({
       <div ref={mapContainerRef} className="absolute inset-0 w-full h-full z-0" />
 
       {/* Top-Left Floating HUD: Search + Thematic Chips */}
-      <div className="absolute top-3 left-3 right-3 lg:right-auto lg:w-[560px] z-[450] space-y-2 pointer-events-none">
+      <div className="absolute top-3 left-3 right-3 sm:right-auto sm:w-[440px] lg:w-[520px] z-[450] space-y-2 pointer-events-none">
         <div className="pointer-events-auto rounded-[14px] border border-[var(--line)] bg-[var(--surface)]/95 shadow-sm p-2">
           <LocationSearchBox
             compact

@@ -32,9 +32,9 @@ export default function LocationSearchBox({
       return undefined;
     }
 
+    setSearching(true);
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      setSearching(true);
       searchIndonesiaPlaces(q, controller.signal)
         .then((items) => {
           if (!controller.signal.aborted) {
