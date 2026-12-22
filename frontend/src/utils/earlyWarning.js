@@ -199,28 +199,40 @@ export function evaluateEarlyWarnings({
   }
 
   if (mergedPrefs.tsunami && geohazards?.tsunami) {
-    const statusText = String(geohazards.tsunami.status || "").toLowerCase();
+    const activeCount = Number(geohazards.tsunami.active_warnings || 0);
+    const statusText = String(
+      geohazards.tsunami.status_label || geohazards.tsunami.status || ""
+    ).toLowerCase();
     const isActiveTsunami =
-      statusText &&
-      !statusText.includes("tidak ada") &&
-      !statusText.includes("aman") &&
-      !statusText.includes("normal");
+      activeCount > 0 ||
+      (statusText &&
+        !statusText.includes("tidak ada") &&
+        !statusText.includes("aman") &&
+        !statusText.includes("normal"));
     if (isActiveTsunami) {
       alerts.push({
         id: "tsunami-active",
         hazardType: "tsunami",
         severity: "awas",
         isSimulation: false,
-        title: `Peringatan Tsunami: ${geohazards.tsunami.status}`,
+        title: `Peringatan Tsunami: ${
+          geohazards.tsunami.status_label ||
+          geohazards.tsunami.status ||
+          `${activeCount} gempa berpotensi tsunami`
+        }`,
         location: "Pesisir Indonesia",
         distanceKm: null,
         summary:
+          geohazards.tsunami.guidance ||
           geohazards.tsunami.note ||
           "Segera menjauh dari pantai dan menuju tempat tinggi yang aman.",
         actionLabel: "Panduan Tsunami",
         actionTarget: { tab: "panduan", guideId: "tsunami" },
         guideTarget: "tsunami",
-        reportedAt: geohazards.tsunami.reported_at || "Terbaru",
+        reportedAt:
+          geohazards.tsunami.last_updated_label ||
+          geohazards.tsunami.reported_at ||
+          "Terbaru",
       });
     }
   }
@@ -236,15 +248,23 @@ export function evaluateEarlyWarnings({
       const dist = closest ? closest.distanceKm : null;
       const matchedLabel = closest ? closest.label : null;
       const inRadius = dist !== null && dist <= radiusKm;
+      const moveLower = String(ls.movement_type || "").toLowerCase();
       const levelLower = String(ls.potential_level || "").toLowerCase();
-      if (inRadius && (levelLower.includes("tinggi") || levelLower.includes("menengah"))) {
+      const isHighTrigger = moveLower
+        ? moveLower.includes("pemicu tinggi")
+        : levelLower.includes("tinggi") || levelLower.includes("menengah");
+      if (inRadius && isHighTrigger) {
         alerts.push({
           id: `landslide-${ls.id}`,
           hazardType: "gerakan_tanah",
-          severity: levelLower.includes("tinggi") && !levelLower.includes("menengah") ? "awas" : "siaga",
+          severity:
+            moveLower.includes("pemicu tinggi") ||
+            (levelLower.includes("tinggi") && !levelLower.includes("menengah"))
+              ? "awas"
+              : "siaga",
           isSimulation: false,
           title: `Potensi ${ls.title || "Gerakan Tanah"} dekat ${matchedLabel || "Anda"}`,
-          location: ls.region || "Indonesia",
+          location: ls.location || ls.region || "Indonesia",
           distanceKm: dist,
           matchedLocationLabel: matchedLabel,
           summary:
@@ -339,7 +359,7 @@ export function sendBrowserNotification(alert) {
   try {
     const prefix = alert.isSimulation ? "[SIMULASI] " : "";
     new window.Notification(`${prefix}${alert.title}`, {
-      body: `${alert.summary} (Sumber: MAGMA Indonesia, PVMBG. Bukan kanal peringatan resmi PVMBG.)`,
+      body: `${alert.summary} (SwaraBumi: BMKG, USGS, Open-Meteo, PVMBG. Bukan kanal peringatan resmi instansi.)`,
       tag: alert.id,
     });
     return true;

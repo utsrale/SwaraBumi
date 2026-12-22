@@ -208,8 +208,8 @@ export default function AppShell({
               onClick={onOpenNotifikasi}
               aria-label={
                 activeWarningCount > 0
-                  ? `Pusat Peringatan Dini, ${activeWarningCount} peringatan aktif`
-                  : "Pusat Peringatan Dini"
+                  ? `${t(lang, "menu_warnings")}, ${activeWarningCount}`
+                  : t(lang, "menu_warnings")
               }
               className="relative w-10 h-10 rounded-full border border-[var(--line)] text-[var(--ink)] flex items-center justify-center hover:border-[var(--accent)] shrink-0"
             >

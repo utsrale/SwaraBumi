@@ -40,7 +40,7 @@ const THEME_KEY = "swarabumi_theme_v2";
 const LANG_KEY = "swarabumi_lang_v1";
 const CVD_KEY = "swarabumi_cvd_v1";
 const RADIUS_KEY = "swarabumi_radius_km_v1";
-const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v1";
+const ALERT_PREFS_KEY = "swarabumi_notif_prefs_v2";
 const SAVED_LOCATIONS_KEY = "swarabumi_saved_locations_v1";
 const MANUAL_LOCATION_KEY = "swarabumi_manual_location_v1";
 const FEED_CACHE_KEY = "swarabumi_feed_cache_v1";
@@ -78,7 +78,7 @@ export default function App() {
     loadStorage(SAVED_LOCATIONS_KEY, [])
   );
   const [alertPrefs, setAlertPrefs] = useState(() =>
-    loadStorage(ALERT_PREFS_KEY, DEFAULT_ALERT_PREFS)
+    loadStorage(ALERT_PREFS_KEY, { ...DEFAULT_ALERT_PREFS, volcano: false })
   );
   const [simulatedAlert, setSimulatedAlert] = useState(null);
   const [dismissedAlertIds, setDismissedAlertIds] = useState([]);
@@ -637,26 +637,12 @@ export default function App() {
     >
       {showNotifikasi ? (
         <NotifikasiView
-          volcanoes={volcanoList?.data || []}
-          geohazards={geohazardsFeed?.data || null}
+          lang={lang}
           userLocation={userLocation}
           radiusKm={radiusKm}
           alertPrefs={alertPrefs}
           onChangeAlertPrefs={handleChangeAlertPrefs}
-          activeWarnings={activeWarnings}
-          simulatedAlert={simulatedAlert}
-          onTriggerSimulation={handleTriggerSimulation}
-          onStopSimulation={handleStopSimulation}
           onBack={() => setShowNotifikasi(false)}
-          onSelectVolcanoAndOpen={(id) => {
-            handleSelectVolcano(id);
-            setShowNotifikasi(false);
-            setActiveTab("peta");
-          }}
-          onOpenPetaFilter={(filter) => {
-            setShowNotifikasi(false);
-            handleOpenPetaType(filter);
-          }}
         />
       ) : (
         <>

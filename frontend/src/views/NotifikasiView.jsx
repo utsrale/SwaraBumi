@@ -1,43 +1,23 @@
-import React, { useMemo, useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import React, { useState } from "react";
+import { Bell, ChevronLeft, Volume2 } from "lucide-react";
+import { playAlertTone } from "../utils/earlyWarning.js";
 import { formatDecimalId } from "../utils/geo.js";
-import {
-  SIMULATION_SCENARIOS,
-  getHazardAlertSummary,
-  playAlertTone,
-} from "../utils/earlyWarning.js";
+import { t } from "../utils/i18n.js";
+
+const MAG_THRESHOLDS = [4.0, 4.5, 5.0, 5.5, 6.0];
 
 export default function NotifikasiView({
-  volcanoes,
-  geohazards,
+  lang = "id",
   userLocation,
-  radiusKm,
+  radiusKm = 100,
   alertPrefs,
   onChangeAlertPrefs,
-  activeWarnings = [],
-  simulatedAlert,
-  onTriggerSimulation,
-  onStopSimulation,
   onBack,
-  onSelectVolcanoAndOpen,
-  onOpenPetaFilter,
 }) {
   const [notifPerm, setNotifPerm] = useState(() =>
     typeof window !== "undefined" && "Notification" in window
       ? window.Notification.permission
       : "unsupported"
-  );
-
-  const hazardSummary = useMemo(
-    () =>
-      getHazardAlertSummary({
-        volcanoes,
-        geohazards,
-        userLocation,
-        radiusKm,
-        simulatedAlert,
-      }),
-    [volcanoes, geohazards, userLocation, radiusKm, simulatedAlert]
   );
 
   async function handleRequestBrowserNotif() {
@@ -56,361 +36,221 @@ export default function NotifikasiView({
   function togglePref(key) {
     onChangeAlertPrefs({
       ...alertPrefs,
-      [key]: !alertPrefs[key],
+      [key]: !alertPrefs?.[key],
     });
   }
 
-  const latestEq = geohazards?.earthquakes?.[0];
-  const topVolcano = volcanoes?.[0];
+  function setMinQuakeMag(mag) {
+    onChangeAlertPrefs({
+      ...alertPrefs,
+      minQuakeMag: mag,
+    });
+  }
+
+  const currentMinMag = Number(alertPrefs?.minQuakeMag ?? 5.0);
 
   return (
-    <div className="pb-10 max-w-[900px] w-full mx-auto">
-      <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-[var(--line)] flex items-center gap-3">
+    <div className="px-4 sm:px-6 pt-5 pb-12 max-w-[760px] w-full mx-auto space-y-5">
+      {/* Header */}
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={onBack}
-          aria-label="Kembali"
-          className="w-10 h-10 rounded-full border border-[var(--line)] text-[var(--ink)] flex items-center justify-center shrink-0 hover:border-[var(--line-strong)]"
+          aria-label={t(lang, "menu_back")}
+          className="w-10 h-10 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] flex items-center justify-center shrink-0 hover:border-[var(--accent)]"
         >
           <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
         </button>
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)]">
-            Pusat Peringatan Dini
+            {t(lang, "notif_title")}
           </h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Pantauan aktif 4 bahaya geologi untuk {userLocation?.label || "lokasi Anda"} dalam radius {radiusKm} km
+          <p className="text-xs text-[var(--muted)] mt-0.5 truncate">
+            {t(lang, "notif_subtitle")} {userLocation?.label || "lokasi Anda"} ({radiusKm} km)
           </p>
         </div>
       </div>
 
-      <div className="px-4 sm:px-6 divide-y divide-[var(--line)]">
-        {/* 1. Ringkasan 4 Bahaya */}
-        <section className="py-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--muted)]">
-              Status 4 bahaya di sekitar Anda
-            </h2>
-            <span className="text-xs font-bold text-[var(--ink)] tabular-nums">
-              {activeWarnings.length} aktif
-            </span>
-          </div>
+      {/* Card 1: Notification & Sound Channels */}
+      <section className="space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+          {t(lang, "notif_channel_section")}
+        </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 border-y border-[var(--line)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--line)]">
-            <div className="divide-y divide-[var(--line)]">
-              {hazardSummary.slice(0, 2).map((item) => (
-                <div
-                  key={item.id}
-                  className="py-3 sm:pr-4 flex items-start justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[var(--ink)]">
-                      {item.name}
-                    </div>
-                    <div className="text-xs text-[var(--muted)] mt-0.5">
-                      {item.label}
-                    </div>
-                  </div>
-                  <span
-                    className={`shrink-0 px-2 py-0.5 rounded-[10px] text-xs font-bold ${
-                      item.status === "awas"
-                        ? "bg-[var(--status-4)] text-white"
-                        : item.status === "siaga"
-                          ? "bg-[var(--status-3)] text-[var(--on-accent)]"
-                          : "bg-[var(--surface-subtle)] text-[var(--muted)]"
-                    }`}
-                  >
-                    {item.status === "awas"
-                      ? "Awas"
-                      : item.status === "siaga"
-                        ? "Siaga"
-                        : "Aman"}
-                  </span>
+        <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] divide-y divide-[var(--line)] overflow-hidden">
+          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 min-h-[58px]">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <Bell size={18} className="text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-[var(--ink)]">
+                  {t(lang, "notif_browser_title")}
                 </div>
-              ))}
-            </div>
-
-            <div className="divide-y divide-[var(--line)]">
-              {hazardSummary.slice(2, 4).map((item) => (
-                <div
-                  key={item.id}
-                  className="py-3 sm:pl-4 flex items-start justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[var(--ink)]">
-                      {item.name}
-                    </div>
-                    <div className="text-xs text-[var(--muted)] mt-0.5">
-                      {item.label}
-                    </div>
-                  </div>
-                  <span
-                    className={`shrink-0 px-2 py-0.5 rounded-[10px] text-xs font-bold ${
-                      item.status === "awas"
-                        ? "bg-[var(--status-4)] text-white"
-                        : item.status === "siaga"
-                          ? "bg-[var(--status-3)] text-[var(--on-accent)]"
-                          : "bg-[var(--surface-subtle)] text-[var(--muted)]"
-                    }`}
-                  >
-                    {item.status === "awas"
-                      ? "Awas"
-                      : item.status === "siaga"
-                        ? "Siaga"
-                        : "Aman"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 2. Notifikasi Browser & Alarm Suara */}
-        <section className="py-5 space-y-3">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--muted)]">
-            Saluran peringatan & ambang batas
-          </h2>
-
-          <div className="divide-y divide-[var(--line)] border-y border-[var(--line)] text-sm">
-            <div className="py-3 flex flex-wrap items-center justify-between gap-3 min-h-[48px]">
-              <div>
-                <div className="font-bold text-[var(--ink)]">
-                  Notifikasi perangkat (Browser)
-                </div>
-                <div className="text-xs text-[var(--muted)]">
+                <div className="text-xs text-[var(--muted)] mt-0.5">
                   {notifPerm === "granted"
-                    ? "Aktif. Peringatan baru akan muncul di layar perangkat Anda."
+                    ? t(lang, "notif_browser_on")
                     : notifPerm === "denied"
-                      ? "Diblokir oleh browser. Izinkan notifikasi di pengaturan situs browser."
+                      ? t(lang, "notif_browser_denied")
                       : notifPerm === "unsupported"
-                        ? "Browser Anda tidak mendukung Web Notification API."
-                        : "Belum aktif. Aktifkan agar peringatan muncul saat ada pembaruan."}
+                        ? t(lang, "notif_browser_unsupported")
+                        : t(lang, "notif_browser_default")}
                 </div>
               </div>
-              {notifPerm === "default" && (
-                <button
-                  type="button"
-                  onClick={handleRequestBrowserNotif}
-                  className="px-3.5 py-2 min-h-[40px] rounded-[10px] bg-[var(--accent)] text-[var(--on-accent)] text-xs font-bold hover:bg-[var(--accent-hover)]"
-                >
-                  Aktifkan Notifikasi Browser
-                </button>
-              )}
-              {notifPerm === "granted" && (
-                <span className="text-xs font-bold text-[var(--tsunami-ink)]">
-                  Aktif
-                </span>
-              )}
             </div>
-
-            <div className="py-3 flex flex-wrap items-center justify-between gap-3 min-h-[48px]">
-              <label className="flex items-center gap-3 flex-1 min-w-[200px]">
-                <input
-                  type="checkbox"
-                  checked={Boolean(alertPrefs?.sound)}
-                  onChange={() => togglePref("sound")}
-                  className="w-4 h-4 accent-[var(--accent)]"
-                />
-                <span>
-                  <span className="block font-bold text-[var(--ink)]">
-                    Suara alarm peringatan
-                  </span>
-                  <span className="block text-xs text-[var(--muted)]">
-                    Bunyikan nada peringatan singkat saat ada bahaya baru
-                  </span>
-                </span>
-              </label>
+            {notifPerm === "default" && (
               <button
                 type="button"
-                onClick={() => playAlertTone("awas")}
-                className="px-3 py-2 min-h-[38px] rounded-[10px] border border-[var(--line-strong)] text-xs font-bold text-[var(--ink)] hover:border-[var(--ink)]"
+                onClick={handleRequestBrowserNotif}
+                className="px-3.5 py-2 min-h-[40px] rounded-[10px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] text-xs font-bold shrink-0"
               >
-                Tes suara
+                {t(lang, "notif_browser_enable")}
               </button>
-            </div>
-
-            <label className="py-3 flex items-center justify-between min-h-[48px]">
-              <span>Gunung api Level II (Waspada) di radius saya</span>
-              <input
-                type="checkbox"
-                checked={Boolean(alertPrefs?.lv2)}
-                onChange={() => togglePref("lv2")}
-                className="w-4 h-4 accent-[var(--accent)]"
-              />
-            </label>
-            <label className="py-3 flex items-center justify-between min-h-[48px]">
-              <span>Gunung api Level III (Siaga) di radius saya</span>
-              <input
-                type="checkbox"
-                checked={Boolean(alertPrefs?.lv3)}
-                onChange={() => togglePref("lv3")}
-                className="w-4 h-4 accent-[var(--accent)]"
-              />
-            </label>
-            <div className="py-3 flex items-center justify-between min-h-[48px]">
-              <span>Gunung api Level IV (Awas) nasional</span>
-              <span className="text-xs font-bold text-[var(--status-4)]">
-                Selalu aktif
+            )}
+            {notifPerm === "granted" && (
+              <span className="px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-bold shrink-0">
+                {t(lang, "notif_browser_on")}
               </span>
-            </div>
-            <label className="py-3 flex items-center justify-between min-h-[48px]">
-              <span>Gempa bumi M 5,0+ di radius saya</span>
+            )}
+          </div>
+
+          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 min-h-[58px]">
+            <label className="flex items-start gap-3 flex-1 min-w-[200px] cursor-pointer">
+              <Volume2 size={18} className="text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-bold text-[var(--ink)]">
+                  {t(lang, "notif_sound_title")}
+                </span>
+                <span className="block text-xs text-[var(--muted)] mt-0.5">
+                  {t(lang, "notif_sound_desc")}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={Boolean(alertPrefs?.sound)}
+                onChange={() => togglePref("sound")}
+                className="w-4 h-4 mt-1 accent-[var(--accent)] shrink-0"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => playAlertTone("awas")}
+              className="px-3 py-2 min-h-[38px] rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] text-xs font-bold text-[var(--ink)] shrink-0"
+            >
+              {t(lang, "notif_sound_test")}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Card 2: Hazard Alert Triggers */}
+      <section className="space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+          {t(lang, "notif_triggers_section")}
+        </h2>
+
+        <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] divide-y divide-[var(--line)] overflow-hidden">
+          {/* Earthquake + Magnitude Threshold Chips */}
+          <div className="px-4 py-3.5 space-y-3">
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-sm font-bold text-[var(--ink)]">
+                {t(lang, "notif_quake_title")}
+              </span>
               <input
                 type="checkbox"
                 checked={Boolean(alertPrefs?.quake)}
                 onChange={() => togglePref("quake")}
-                className="w-4 h-4 accent-[var(--accent)]"
+                className="w-4 h-4 accent-[var(--accent)] shrink-0"
               />
             </label>
-            <label className="py-3 flex items-center justify-between min-h-[48px]">
-              <span>Peringatan potensi Tsunami</span>
-              <input
-                type="checkbox"
-                checked={Boolean(alertPrefs?.tsunami)}
-                onChange={() => togglePref("tsunami")}
-                className="w-4 h-4 accent-[var(--accent)]"
-              />
-            </label>
-            <label className="py-3 flex items-center justify-between min-h-[48px]">
-              <span>Potensi Gerakan Tanah menengah atau tinggi di radius saya</span>
-              <input
-                type="checkbox"
-                checked={Boolean(alertPrefs?.landslide)}
-                onChange={() => togglePref("landslide")}
-                className="w-4 h-4 accent-[var(--accent)]"
-              />
-            </label>
-          </div>
-        </section>
 
-        {/* 3. Uji Simulasi Peringatan */}
-        <section className="py-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--muted)]">
-                Uji simulasi peringatan dini
-              </h2>
-              <p className="text-xs text-[var(--muted)] mt-0.5">
-                Coba tampilan strip darurat, suara alarm, dan notifikasi perangkat tanpa menunggu kejadian nyata.
-              </p>
-            </div>
-            {simulatedAlert && (
-              <button
-                type="button"
-                onClick={onStopSimulation}
-                className="px-3 py-2 min-h-[38px] rounded-[10px] border border-[var(--status-4)] text-xs font-bold text-[var(--status-4)]"
-              >
-                Hentikan Simulasi
-              </button>
-            )}
-          </div>
-
-          <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
-            {SIMULATION_SCENARIOS.map((sc) => {
-              const isActive = simulatedAlert?.id === sc.id;
-              return (
-                <div
-                  key={sc.id}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="text-sm font-bold text-[var(--ink)]">
-                      {sc.title}
-                    </div>
-                    <p className="text-xs text-[var(--muted)] leading-relaxed">
-                      {sc.summary}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      isActive ? onStopSimulation() : onTriggerSimulation(sc)
-                    }
-                    className={`shrink-0 px-3.5 py-2 min-h-[40px] rounded-[10px] text-xs font-bold ${
-                      isActive
-                        ? "border border-[var(--line-strong)] text-[var(--ink)]"
-                        : "bg-[var(--ink)] text-[var(--surface)]"
-                    }`}
-                  >
-                    {isActive ? "Simulasi Aktif (Matikan)" : "Jalankan Simulasi"}
-                  </button>
+            {Boolean(alertPrefs?.quake) && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-[var(--muted)]">
+                  {t(lang, "notif_quake_min_mag")}
                 </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 4. Riwayat / Peringatan Aktif & Terbaru */}
-        <section className="py-5 space-y-3">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--muted)]">
-            Peringatan & kejadian terbaru
-          </h2>
-
-          <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
-            {activeWarnings.map((warn) => (
-              <div
-                key={warn.id}
-                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <div className="text-xs font-bold text-[var(--muted)]">
-                    {warn.isSimulation ? "Simulasi Uji" : "Peringatan Aktif"} | {warn.reportedAt}
-                  </div>
-                  <div className="text-sm font-bold text-[var(--ink)]">
-                    {warn.title}
-                  </div>
-                  <div className="text-xs text-[var(--muted)]">{warn.summary}</div>
-                </div>
-                {onOpenPetaFilter && warn.actionTarget?.filter && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPetaFilter(warn.actionTarget.filter)}
-                    className="shrink-0 px-3 py-2 min-h-[38px] rounded-[10px] border border-[var(--line-strong)] text-xs font-bold text-[var(--ink)]"
-                  >
-                    Buka peta
-                  </button>
-                )}
-              </div>
-            ))}
-
-            {topVolcano && (
-              <button
-                type="button"
-                onClick={() => onSelectVolcanoAndOpen(topVolcano.id)}
-                className="w-full py-3 text-left space-y-0.5 hover:bg-[var(--surface-subtle)]/40 transition-colors"
-              >
-                <div className="text-xs text-[var(--muted)]">
-                  Status resmi, {topVolcano.reported_at || "-"}
-                </div>
-                <div className="text-sm font-bold text-[var(--ink)]">
-                  {topVolcano.name}: {topVolcano.status_label}
-                </div>
-                <div className="text-xs text-[var(--muted)]">
-                  Sumber MAGMA Indonesia, PVMBG
-                </div>
-              </button>
-            )}
-
-            {latestEq && (
-              <div className="py-3 space-y-0.5">
-                <div className="text-xs text-[var(--muted)]">
-                  Gempa bumi, {latestEq.reported_at}
-                </div>
-                <div className="text-sm font-bold text-[var(--ink)]">
-                  M {formatDecimalId(latestEq.magnitude, 1)}, {latestEq.location}
-                </div>
-                <div className="text-xs text-[var(--muted)]">
-                  {latestEq.tsunami_status}
+                <div className="flex flex-wrap gap-1.5">
+                  {MAG_THRESHOLDS.map((mag) => {
+                    const active = Math.abs(currentMinMag - mag) < 0.01;
+                    return (
+                      <button
+                        key={mag}
+                        type="button"
+                        onClick={() => setMinQuakeMag(mag)}
+                        aria-pressed={active}
+                        className={`px-3 py-1.5 min-h-[36px] rounded-[10px] border text-xs font-bold tabular-nums transition-colors ${
+                          active
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                            : "border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink)] hover:border-[var(--accent)]"
+                        }`}
+                      >
+                        M {formatDecimalId(mag, 1)}+
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
           </div>
-        </section>
 
-        <p className="py-5 text-xs text-[var(--muted)] leading-relaxed">
-          Pemberitahuan di aplikasi bisa terlambat atau tidak sampai. Aplikasi ini bukan merupakan kanal peringatan resmi PVMBG, jadi tetap ikuti arahan BPBD setempat dan sirine resmi.
-        </p>
-      </div>
+          {/* Tsunami */}
+          <label className="px-4 py-3.5 flex items-center justify-between gap-3 min-h-[58px] cursor-pointer">
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-[var(--ink)]">
+                {t(lang, "notif_tsunami_title")}
+              </span>
+              <span className="block text-xs text-[var(--muted)] mt-0.5">
+                {t(lang, "notif_tsunami_desc")}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(alertPrefs?.tsunami)}
+              onChange={() => togglePref("tsunami")}
+              className="w-4 h-4 accent-[var(--accent)] shrink-0"
+            />
+          </label>
+
+          {/* Heavy Rain & Landslide */}
+          <label className="px-4 py-3.5 flex items-center justify-between gap-3 min-h-[58px] cursor-pointer">
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-[var(--ink)]">
+                {t(lang, "notif_rain_title")}
+              </span>
+              <span className="block text-xs text-[var(--muted)] mt-0.5">
+                {t(lang, "notif_rain_desc")}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(alertPrefs?.landslide)}
+              onChange={() => togglePref("landslide")}
+              className="w-4 h-4 accent-[var(--accent)] shrink-0"
+            />
+          </label>
+
+          {/* Volcano (Optional Reference Catalog) */}
+          <label className="px-4 py-3.5 flex items-center justify-between gap-3 min-h-[58px] cursor-pointer">
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-[var(--ink)]">
+                {t(lang, "notif_volcano_title")}
+              </span>
+              <span className="block text-xs text-[var(--muted)] mt-0.5">
+                {t(lang, "notif_volcano_desc")}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(alertPrefs?.volcano)}
+              onChange={() => togglePref("volcano")}
+              className="w-4 h-4 accent-[var(--accent)] shrink-0"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* Honest Disclaimer */}
+      <p className="text-xs text-[var(--muted)] leading-relaxed px-1">
+        {t(lang, "notif_disclaimer")}
+      </p>
     </div>
   );
 }

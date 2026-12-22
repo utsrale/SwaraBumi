@@ -70,7 +70,7 @@ export const TRANSLATIONS = {
     menu_cvd: "Ramah buta warna (CVD)",
     menu_cvd_on: "Aktif",
     menu_cvd_off: "Nonaktif",
-    menu_warnings: "Pusat Peringatan Dini",
+    menu_warnings: "Notifikasi & Alarm",
     menu_radius: "Radius sekitar saya",
     menu_radius_short: "Sekitar saya",
     menu_radius_custom: "Atur jarak bebas (10 - 500 km)",
@@ -81,6 +81,33 @@ export const TRANSLATIONS = {
     menu_api_docs: "Dokumentasi API (Swagger)",
     menu_repo_license: "Repositori & lisensi open source",
     menu_back: "Kembali ke Menu",
+
+    // Notifikasi & Alarm
+    notif_title: "Notifikasi & Alarm",
+    notif_subtitle: "Atur pemberitahuan dan suara alarm untuk",
+    notif_channel_section: "Saluran notifikasi & suara",
+    notif_browser_title: "Notifikasi perangkat (Browser)",
+    notif_browser_enable: "Aktifkan",
+    notif_browser_on: "Aktif",
+    notif_browser_denied:
+      "Diblokir oleh browser. Izinkan notifikasi di pengaturan situs.",
+    notif_browser_unsupported: "Browser ini tidak mendukung notifikasi.",
+    notif_browser_default:
+      "Aktifkan agar pemberitahuan tetap muncul saat tab tidak dilihat.",
+    notif_sound_title: "Suara alarm peringatan",
+    notif_sound_desc: "Bunyikan nada singkat saat ada bahaya baru di radius Anda",
+    notif_sound_test: "Tes suara",
+    notif_triggers_section: "Pemicu alarm sekitar Anda",
+    notif_quake_title: "Gempa bumi di radius saya",
+    notif_quake_min_mag: "Batas magnitudo minimal",
+    notif_tsunami_title: "Potensi tsunami (BMKG & USGS)",
+    notif_tsunami_desc: "Aktif bila terdeteksi gempa berpotensi tsunami",
+    notif_rain_title: "Hujan tinggi & pemicu longsor",
+    notif_rain_desc: "Pemicu hidrometeorologi Open-Meteo di radius Anda",
+    notif_volcano_title: "Gunung api terdekat (katalog referensi)",
+    notif_volcano_desc: "Opsional; berbasis katalog referensi bukan live MAGMA v2",
+    notif_disclaimer:
+      "Alarm di aplikasi adalah alat bantu berbasis data terbuka, bukan sirine atau peringatan dini resmi BMKG, PVMBG, maupun BPBD.",
   },
   en: {
     // Navigation
@@ -153,7 +180,7 @@ export const TRANSLATIONS = {
     menu_cvd: "Colorblind-safe palette (CVD)",
     menu_cvd_on: "On",
     menu_cvd_off: "Off",
-    menu_warnings: "Early Warning Center",
+    menu_warnings: "Notifications & Alerts",
     menu_radius: "Nearby radius",
     menu_radius_short: "Nearby radius",
     menu_radius_custom: "Set custom distance (10 - 500 km)",
@@ -164,6 +191,33 @@ export const TRANSLATIONS = {
     menu_api_docs: "API Documentation (Swagger)",
     menu_repo_license: "Repository & open source licenses",
     menu_back: "Back to Menu",
+
+    // Notifications & Alerts
+    notif_title: "Notifications & Alerts",
+    notif_subtitle: "Configure browser notifications and alarm sounds for",
+    notif_channel_section: "Notification & sound channels",
+    notif_browser_title: "Browser notifications",
+    notif_browser_enable: "Enable",
+    notif_browser_on: "Active",
+    notif_browser_denied:
+      "Blocked by browser. Allow notifications in site settings.",
+    notif_browser_unsupported: "This browser does not support notifications.",
+    notif_browser_default:
+      "Enable to receive alerts even when this tab is in the background.",
+    notif_sound_title: "Alarm sound",
+    notif_sound_desc: "Play a short alert tone when a new hazard enters your radius",
+    notif_sound_test: "Test sound",
+    notif_triggers_section: "Alert triggers near you",
+    notif_quake_title: "Earthquakes within radius",
+    notif_quake_min_mag: "Minimum magnitude threshold",
+    notif_tsunami_title: "Tsunami warnings (BMKG & USGS)",
+    notif_tsunami_desc: "Triggers if a tsunamigenic earthquake is detected",
+    notif_rain_title: "Heavy rain & landslide trigger",
+    notif_rain_desc: "Open-Meteo hydrometeorological trigger inside your radius",
+    notif_volcano_title: "Nearest volcano (reference catalog)",
+    notif_volcano_desc: "Optional; based on reference catalog, not live MAGMA v2",
+    notif_disclaimer:
+      "In-app alerts are open-data helpers, not official sirens or early warnings from BMKG, PVMBG, or BPBD.",
   },
 };
 
