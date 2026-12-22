@@ -14,7 +14,6 @@ import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import LocationSearchBox from "../components/LocationSearchBox.jsx";
 import { t } from "../utils/i18n.js";
 import {
-  WMS_PROXY_URL,
   getAiRiskAssessment,
   getLocationAwareness,
   getRainRadar,
@@ -58,55 +57,18 @@ const BASEMAPS = {
   },
 };
 
-const WMS_CHIPS = [
-  { layer: "pmbgi:KRB_GA_2023_KSP", label: "KRB Gunungapi" },
-  { layer: "pmbgi:ga_rek", label: "Zona Rekomendasi" },
-  { layer: "pmbgi:krb_gempa_bumi_indonesia", label: "KRB Gempa" },
-  { layer: "pmbgi:krb_tsunami_indonesia", label: "KRB Tsunami" },
-  { layer: "pmbgi:peta_potensi_tsunami_indonesia", label: "Potensi Tsunami" },
+const MAP_MODES = [
+  { id: "radar", labelId: "Radar Hujan", labelEn: "Rain Radar" },
+  { id: "gempa", labelId: "Gempa Live", labelEn: "Live Quakes" },
+  { id: "gunung", labelId: "Gunung Api", labelEn: "Volcanoes" },
+  { id: "lisa", labelId: "Hotspot LISA", labelEn: "LISA Hotspots" },
 ];
 
-const WMS_FOR_FILTER = {
-  gunung_api: "pmbgi:KRB_GA_2023_KSP",
-  gempa_bumi: "pmbgi:krb_gempa_bumi_indonesia",
-  tsunami: "pmbgi:krb_tsunami_indonesia",
-};
-
-const LAYER_LEGENDS = {
-  "pmbgi:KRB_GA_2023_KSP": {
-    title: "KRB Gunungapi (resmi PVMBG)",
-    items: [
-      { color: "#fef060", label: "KRB I", desc: "Potensi lahar & hujan abu" },
-      { color: "#fbcfe8", label: "KRB II", desc: "Awan panas, lava & lontaran batu" },
-      { color: "#fb7185", label: "KRB III", desc: "Dekat kawah, bahaya paling tinggi" },
-    ],
-  },
-  "pmbgi:ga_rek": {
-    title: "Zona Rekomendasi (resmi PVMBG)",
-    items: [{ color: "#ef4444", label: "Zona Larangan", desc: "Radius aktivitas dibatasi PVMBG" }],
-  },
-  "pmbgi:krb_gempa_bumi_indonesia": {
-    title: "KRB Gempa Bumi (resmi PVMBG)",
-    items: [
-      { color: "#00ffff", label: "Sangat Rendah", desc: "Guncangan < V MMI" },
-      { color: "#00ff00", label: "Rendah", desc: "Guncangan V-VI MMI" },
-      { color: "#ffff00", label: "Menengah", desc: "Guncangan VII MMI" },
-      { color: "#ff00ff", label: "Tinggi", desc: "Guncangan > VII MMI" },
-    ],
-  },
-  "pmbgi:krb_tsunami_indonesia": {
-    title: "KRB Tsunami (resmi PVMBG)",
-    items: [
-      { color: "#22c55e", label: "Rendah", desc: "Potensi rendaman rendah" },
-      { color: "#facc15", label: "Menengah", desc: "Potensi rendaman sedang" },
-      { color: "#ef4444", label: "Tinggi", desc: "Potensi rendaman tinggi" },
-    ],
-  },
-  "pmbgi:peta_potensi_tsunami_indonesia": {
-    title: "Potensi Tsunami (resmi PVMBG)",
-    items: [{ color: "#0284c7", label: "Koridor Pesisir", desc: "Potensi terlanda tsunami" }],
-  },
-};
+function resolveInitialMode(filter) {
+  if (filter === "gunung_api") return "gunung";
+  if (filter === "gempa_bumi" || filter === "tsunami") return "gempa";
+  return "radar";
+}
 
 function formatTitleCase(raw) {
   return String(raw || "")
@@ -146,20 +108,18 @@ export default function PetaView({
   lang = "id",
   complianceProps,
 }) {
-  const [activeLayer, setActiveLayer] = useState(
-    () => WMS_FOR_FILTER[initialFilter] || null
-  );
+  const [activeMode, setActiveMode] = useState(() => resolveInitialMode(initialFilter));
   const [basemapId, setBasemapId] = useState("osm");
-  const [showQuakes, setShowQuakes] = useState(true);
-  const [showRainRadar, setShowRainRadar] = useState(true);
   const [radarMeta, setRadarMeta] = useState(null);
-  const [showLisa, setShowLisa] = useState(false);
   const [lisaGeojson, setLisaGeojson] = useState(null);
   const [lisaLoading, setLisaLoading] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [legendOpen, setLegendOpen] = useState(true);
-  const [wmsTileError, setWmsTileError] = useState(false);
+
+  useEffect(() => {
+    setActiveMode(resolveInitialMode(initialFilter));
+  }, [initialFilter]);
 
   // Pin Pintar "Cek Titik Ini"
   const [pinPoint, setPinPoint] = useState(null); // { lat, lng }
@@ -171,15 +131,12 @@ export default function PetaView({
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const basemapLayerRef = useRef(null);
-  const wmsLayerRef = useRef(null);
   const volcanoLayerRef = useRef(null);
   const quakeLayerRef = useRef(null);
   const radarLayerRef = useRef(null);
   const lisaLayerRef = useRef(null);
   const userMarkerRef = useRef(null);
   const pinMarkerRef = useRef(null);
-
-  const activeLegend = LAYER_LEGENDS[activeLayer] || LAYER_LEGENDS["pmbgi:KRB_GA_2023_KSP"];
 
   const inspectPoint = useCallback(async (lat, lng, flyZoom = null) => {
     if (inspectAbortRef.current) {
@@ -269,7 +226,6 @@ export default function PetaView({
       map.remove();
       mapRef.current = null;
       basemapLayerRef.current = null;
-      wmsLayerRef.current = null;
       volcanoLayerRef.current = null;
       quakeLayerRef.current = null;
       radarLayerRef.current = null;
@@ -316,7 +272,7 @@ export default function PetaView({
     return () => controller.abort();
   }, []);
 
-  // Toggle live RainViewer radar overlay (enabled by default)
+  // Toggle live RainViewer radar overlay (only when activeMode === "radar")
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -324,10 +280,10 @@ export default function PetaView({
       radarLayerRef.current.remove();
       radarLayerRef.current = null;
     }
-    if (!showRainRadar || !radarMeta?.tile_url_template) return;
+    if (activeMode !== "radar" || !radarMeta?.tile_url_template) return;
 
     const radar = L.tileLayer(radarMeta.tile_url_template, {
-      opacity: 0.55,
+      opacity: 0.6,
       zIndex: 350,
       maxNativeZoom: 7,
       maxZoom: 18,
@@ -335,33 +291,9 @@ export default function PetaView({
     });
     radar.addTo(map);
     radarLayerRef.current = radar;
-  }, [showRainRadar, radarMeta]);
+  }, [activeMode, radarMeta]);
 
-  // Update active PVMBG WMS layer (optional; off by default so WAF blocks don't trigger 502 on load)
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (wmsLayerRef.current) {
-      wmsLayerRef.current.remove();
-      wmsLayerRef.current = null;
-    }
-    setWmsTileError(false);
-    if (!activeLayer) return;
-
-    const wms = L.tileLayer.wms(WMS_PROXY_URL, {
-      layers: activeLayer,
-      format: "image/png",
-      transparent: true,
-      version: "1.1.1",
-      opacity: 0.72,
-      attribution: "PVMBG",
-    });
-    wms.on("tileerror", () => setWmsTileError(true));
-    wms.addTo(map);
-    wmsLayerRef.current = wms;
-  }, [activeLayer]);
-
-  // Update volcano markers
+  // Update volcano markers (only when activeMode === "gunung")
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -369,6 +301,7 @@ export default function PetaView({
       volcanoLayerRef.current.remove();
       volcanoLayerRef.current = null;
     }
+    if (activeMode !== "gunung") return;
     const group = L.layerGroup();
     (volcanoes || []).forEach((v) => {
       if (typeof v.lat !== "number" || typeof v.lon !== "number") return;
@@ -376,11 +309,11 @@ export default function PetaView({
       const color =
         lvl >= 4 ? "#dc2626" : lvl === 3 ? "#ea580c" : lvl === 2 ? "#d97706" : "#64748b";
       const marker = L.circleMarker([v.lat, v.lon], {
-        radius: v.id === selectedId ? 8 : 6,
+        radius: v.id === selectedId ? 9 : 7,
         color: "#ffffff",
         weight: 2,
         fillColor: color,
-        fillOpacity: 0.92,
+        fillOpacity: 0.94,
       }).bindTooltip(`${v.name}`, { direction: "top" });
       marker.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
@@ -391,9 +324,9 @@ export default function PetaView({
     });
     group.addTo(map);
     volcanoLayerRef.current = group;
-  }, [volcanoes, selectedId, onSelectVolcano, inspectPoint]);
+  }, [activeMode, volcanoes, selectedId, onSelectVolcano, inspectPoint]);
 
-  // Update live earthquake markers
+  // Update live earthquake markers (only when activeMode === "gempa")
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -401,17 +334,17 @@ export default function PetaView({
       quakeLayerRef.current.remove();
       quakeLayerRef.current = null;
     }
-    if (!showQuakes) return;
+    if (activeMode !== "gempa") return;
     const group = L.layerGroup();
     (geohazards?.earthquakes || []).forEach((eq) => {
       if (typeof eq.lat !== "number" || typeof eq.lon !== "number") return;
       const mag = Number(eq.magnitude || 3);
       const marker = L.circleMarker([eq.lat, eq.lon], {
-        radius: Math.max(4, Math.min(13, (mag - 2.2) * 2.5)),
+        radius: Math.max(5, Math.min(14, (mag - 2.2) * 2.6)),
         color: eq.is_tsunamigenic ? "#dc2626" : "#0369a1",
         weight: 1.5,
         fillColor: eq.is_tsunamigenic ? "#ef4444" : "#38bdf8",
-        fillOpacity: 0.5,
+        fillOpacity: 0.58,
       }).bindTooltip(`M ${formatDecimalId(mag, 1)} · ${eq.location}`, { direction: "top" });
       marker.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
@@ -421,7 +354,7 @@ export default function PetaView({
     });
     group.addTo(map);
     quakeLayerRef.current = group;
-  }, [geohazards, showQuakes, inspectPoint]);
+  }, [activeMode, geohazards, inspectPoint]);
 
   // Update user location marker
   useEffect(() => {
@@ -444,7 +377,7 @@ export default function PetaView({
     }
   }, [userLocation]);
 
-  // Toggle LISA Hotspot GeoJSON overlay
+  // Toggle LISA Hotspot GeoJSON overlay (only when activeMode === "lisa")
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -452,7 +385,7 @@ export default function PetaView({
       lisaLayerRef.current.remove();
       lisaLayerRef.current = null;
     }
-    if (!showLisa) return;
+    if (activeMode !== "lisa") return;
 
     if (!lisaGeojson && !lisaLoading) {
       setLisaLoading(true);
@@ -481,7 +414,7 @@ export default function PetaView({
       },
     }).addTo(map);
     lisaLayerRef.current = layer;
-  }, [showLisa, lisaGeojson, lisaLoading]);
+  }, [activeMode, lisaGeojson, lisaLoading]);
 
   const pinNearestVolcano = useMemo(() => {
     if (!pinPoint || !volcanoes?.length) return null;
@@ -521,62 +454,35 @@ export default function PetaView({
           />
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {WMS_CHIPS.map((chip) => {
-            const active = activeLayer === chip.layer;
+        <div
+          role="radiogroup"
+          aria-label={lang === "en" ? "Map data layer" : "Mode lapisan peta"}
+          className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+        >
+          {MAP_MODES.map((mode) => {
+            const active = activeMode === mode.id;
+            const label =
+              mode.id === "lisa" && lisaLoading
+                ? "..."
+                : lang === "en"
+                  ? mode.labelEn
+                  : mode.labelId;
             return (
               <button
-                key={chip.layer}
+                key={mode.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setActiveLayer((prev) => (prev === chip.layer ? null : chip.layer))}
-                className={`flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
+                onClick={() => setActiveMode(mode.id)}
+                className={`flex-none min-h-[34px] px-3.5 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
                   active
                     ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]"
                     : "bg-[var(--surface)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]"
                 }`}
               >
-                {chip.label}
+                {label}
               </button>
             );
           })}
-
-          <button
-            type="button"
-            aria-pressed={showRainRadar}
-            onClick={() => setShowRainRadar((v) => !v)}
-            className={`flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
-              showRainRadar
-                ? "bg-[#0284c7] border-[#0284c7] text-white"
-                : "bg-[var(--surface)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]"
-            }`}
-          >
-            {t(lang, "map_chip_radar")}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowQuakes((v) => !v)}
-            className={`flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
-              showQuakes
-                ? "bg-[var(--ink)] border-[var(--ink)] text-[var(--surface)]"
-                : "bg-[var(--surface)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]"
-            }`}
-          >
-            {t(lang, "map_chip_quakes")}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowLisa((v) => !v)}
-            className={`flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
-              showLisa
-                ? "bg-[var(--status-3)] border-[var(--status-3)] text-white"
-                : "bg-[var(--surface)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]"
-            }`}
-          >
-            {lisaLoading ? "..." : t(lang, "map_chip_lisa")}
-          </button>
         </div>
       </div>
 
@@ -616,16 +522,6 @@ export default function PetaView({
           );
         })}
       </div>
-
-      {/* WMS Tile Error Notice */}
-      {wmsTileError && (
-        <div
-          role="status"
-          className="absolute left-14 bottom-16 z-[450] max-w-sm rounded-[10px] border border-[var(--status-2)] bg-[var(--surface)]/95 px-3 py-2 text-xs font-semibold text-[var(--ink)] shadow-sm"
-        >
-          Sebagian layer resmi PVMBG gagal dimuat sementara.
-        </div>
-      )}
 
       {/* Right Floating Drawer (Minimizable) */}
       {!drawerOpen ? (
@@ -800,7 +696,7 @@ export default function PetaView({
               </div>
             )}
 
-            {/* Collapsible Legend */}
+            {/* Collapsible Focused Legend (matches activeMode) */}
             <div className="border-t border-[var(--line)] pt-3 space-y-2.5">
               <button
                 type="button"
@@ -808,11 +704,21 @@ export default function PetaView({
                 className="w-full flex items-center justify-between text-xs font-extrabold text-[var(--ink)]"
               >
                 <span>
-                  {activeLayer
-                    ? activeLegend.title
-                    : lang === "en"
-                      ? "Live Map Legend"
-                      : "Legenda Peta Live"}
+                  {activeMode === "radar"
+                    ? lang === "en"
+                      ? "Legend: Live Rain Radar"
+                      : "Legenda: Radar Hujan Live"
+                    : activeMode === "gempa"
+                      ? lang === "en"
+                        ? "Legend: Live Earthquakes"
+                        : "Legenda: Gempa Live"
+                      : activeMode === "gunung"
+                        ? lang === "en"
+                          ? "Legend: Active Volcanoes"
+                          : "Legenda: Gunung Api"
+                        : lang === "en"
+                          ? "Legend: LISA Hotspots"
+                          : "Legenda: Hotspot LISA"}
                 </span>
                 {legendOpen ? (
                   <ChevronDown size={15} aria-hidden="true" />
@@ -823,76 +729,100 @@ export default function PetaView({
 
               {legendOpen && (
                 <div className="space-y-1.5">
-                  {activeLayer ? (
-                    activeLegend.items.map((item) => (
-                      <div key={item.label} className="flex items-start gap-2 text-xs">
-                        <span
-                          className="w-3.5 h-3.5 rounded-[4px] border border-black/20 shrink-0 mt-0.5"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <div>
-                          <span className="font-bold text-[var(--ink)]">{item.label}</span>
-                          <span className="text-[var(--muted)]">: {item.desc}</span>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
+                  {activeMode === "radar" && (
+                    <div className="flex items-start gap-2 text-xs">
+                      <span
+                        className="w-3.5 h-3.5 rounded-[4px] shrink-0 mt-0.5"
+                        style={{
+                          background:
+                            "linear-gradient(90deg, #38bdf8 0%, #facc15 55%, #ef4444 100%)",
+                        }}
+                      />
+                      <span className="text-[var(--muted)]">
+                        <strong className="text-[var(--ink)]">
+                          {lang === "en" ? "Light to heavy rain" : "Hujan ringan hingga lebat"}
+                        </strong>
+                        {radarMeta?.latest_wib_label
+                          ? ` · RainViewer (${radarMeta.latest_wib_label})`
+                          : " · RainViewer"}
+                      </span>
+                    </div>
+                  )}
+
+                  {activeMode === "gempa" && (
                     <>
-                      <div className="flex items-start gap-2 text-xs">
-                        <span className="w-3 h-3 rounded-full bg-[#ea580c] border border-white shrink-0 mt-0.5" />
-                        <span className="text-[var(--muted)]">
-                          <strong className="text-[var(--ink)]">
-                            {lang === "en" ? "Active volcanoes" : "Gunung api"}
-                          </strong>
-                          : {lang === "en" ? "Reference catalog level I-III" : "Katalog referensi level I-III"}
-                        </span>
-                      </div>
                       <div className="flex items-start gap-2 text-xs">
                         <span className="w-3 h-3 rounded-full bg-[#38bdf8] border border-[#0369a1] shrink-0 mt-0.5" />
                         <span className="text-[var(--muted)]">
                           <strong className="text-[var(--ink)]">
-                            {lang === "en" ? "Live earthquakes" : "Gempa live"}
+                            {lang === "en" ? "Normal quake" : "Gempa biasa"}
                           </strong>
-                          : {lang === "en" ? "Blue = normal, red = tsunami risk" : "Biru = biasa, merah = potensi tsunami"}
+                          : {lang === "en" ? "Circle size = magnitude" : "Ukuran titik sesuai magnitudo"}
                         </span>
                       </div>
                       <div className="flex items-start gap-2 text-xs">
-                        <span className="w-3 h-3 rounded-full bg-[#0284c7] border-2 border-white shrink-0 mt-0.5" />
+                        <span className="w-3 h-3 rounded-full bg-[#ef4444] border border-[#dc2626] shrink-0 mt-0.5" />
                         <span className="text-[var(--muted)]">
                           <strong className="text-[var(--ink)]">
-                            {lang === "en" ? "Inspect pin" : "Pin Cek Titik Ini"}
+                            {lang === "en" ? "Tsunami risk" : "Potensi tsunami"}
                           </strong>
-                          : {lang === "en" ? "Selected map coordinate" : "Titik koordinat yang diklik"}
+                          : {lang === "en" ? "Follow official BMKG notice" : "Ikuti arahan resmi BMKG"}
                         </span>
                       </div>
-                      <div className="flex items-start gap-2 text-xs">
-                        <span className="w-3 h-3 rounded-[3px] bg-[#d7191c] shrink-0 mt-0.5" />
-                        <span className="text-[var(--muted)]">
-                          <strong className="text-[var(--ink)]">
-                            {lang === "en" ? "LISA Hotspots" : "Hotspot LISA"}
-                          </strong>
-                          : {lang === "en" ? "Enable chip to show dense clusters" : "Aktifkan chip untuk melihat klaster padat"}
-                        </span>
-                      </div>
-                      {showRainRadar && (
-                        <div className="flex items-start gap-2 text-xs pt-1">
-                          <span
-                            className="w-3 h-3 rounded-[3px] shrink-0 mt-0.5"
-                            style={{
-                              background:
-                                "linear-gradient(90deg, #38bdf8 0%, #facc15 55%, #ef4444 100%)",
-                            }}
-                          />
-                          <span className="text-[var(--muted)]">
-                            <strong className="text-[var(--ink)]">
-                              {lang === "en" ? "Live Rain Radar" : "Radar Hujan Live"}
-                            </strong>
-                            : {radarMeta?.latest_wib_label ? `RainViewer (${radarMeta.latest_wib_label})` : "RainViewer"}
-                          </span>
-                        </div>
-                      )}
                     </>
                   )}
+
+                  {activeMode === "gunung" && (
+                    <>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-full bg-[#dc2626] border border-white shrink-0" />
+                        <span><strong className="text-[var(--ink)]">Level IV</strong> (Awas)</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-full bg-[#ea580c] border border-white shrink-0" />
+                        <span><strong className="text-[var(--ink)]">Level III</strong> (Siaga)</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-full bg-[#d97706] border border-white shrink-0" />
+                        <span><strong className="text-[var(--ink)]">Level II</strong> (Waspada)</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-full bg-[#64748b] border border-white shrink-0" />
+                        <span><strong className="text-[var(--ink)]">Level I</strong> (Normal)</span>
+                      </div>
+                    </>
+                  )}
+
+                  {activeMode === "lisa" && (
+                    <>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-[3px] bg-[#d7191c] shrink-0" />
+                        <span><strong className="text-[var(--ink)]">HH</strong>: {lang === "en" ? "Dense hotspot cluster" : "Klaster sangat sering gempa"}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-[3px] bg-[#fdae61] shrink-0" />
+                        <span><strong className="text-[var(--ink)]">HL / LH</strong>: {lang === "en" ? "Local outlier" : "Aktivitas menonjol lokal"}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-[3px] bg-[#2c7bb6] shrink-0" />
+                        <span><strong className="text-[var(--ink)]">LL</strong>: {lang === "en" ? "Low activity cluster" : "Jarang gempa"}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                        <span className="w-3 h-3 rounded-[3px] bg-[#94a3b8] shrink-0" />
+                        <span><strong className="text-[var(--ink)]">NS</strong>: {lang === "en" ? "Normal / not significant" : "Aktivitas normal"}</span>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="flex items-start gap-2 text-xs pt-1 border-t border-[var(--line)]">
+                    <span className="w-3 h-3 rounded-full bg-[#0284c7] border-2 border-white shrink-0 mt-0.5" />
+                    <span className="text-[var(--muted)]">
+                      <strong className="text-[var(--ink)]">
+                        {lang === "en" ? "Inspect pin" : "Pin Cek Titik Ini"}
+                      </strong>
+                      : {lang === "en" ? "Click any map point" : "Klik titik mana saja di peta"}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
