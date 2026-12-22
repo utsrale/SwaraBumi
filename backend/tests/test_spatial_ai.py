@@ -17,7 +17,7 @@ from app.ai_engine import (
     detect_seismic_anomalies,
 )
 from app.main import app
-from app.open_data_hub import open_data_hub
+from app.open_data_hub import compute_slope_from_stencil, open_data_hub
 from app.spatial_analytics import (
     aggregate_to_grid,
     build_spatial_weights,
@@ -247,3 +247,80 @@ def test_v2_fastapi_endpoints_with_mocked_open_hub(monkeypatch: pytest.MonkeyPat
     r_md = client.get("/api/spatial/export?format=markdown&days=30")
     assert r_md.status_code == 200
     assert "Global Moran's I" in r_md.text
+
+
+def test_slope_stencil_and_six_factor_risk_scorer(monkeypatch: pytest.MonkeyPatch) -> None:
+    flat = compute_slope_from_stencil([10.0, 10.0, 10.0, 10.0, 10.0], lat=-7.8)
+    assert flat["available"] is True
+    assert flat["slope_deg"] == 0.0
+    assert flat["slope_class"] == "Datar"
+    assert flat["coastal_lowland"] is True
+
+    steep = compute_slope_from_stencil([500.0, 560.0, 440.0, 530.0, 470.0], lat=-7.5)
+    assert steep["available"] is True
+    assert steep["slope_deg"] > 30.0
+    assert steep["slope_class"] == "Sangat curam"
+    assert steep["coastal_lowland"] is False
+
+    events = _sample_events(24)
+    weather = {
+        "past_7d_rain_mm": 60.0,
+        "forecast_3d_rain_mm": 30.0,
+        "max_daily_rain_mm": 25.0,
+        "dominant_wind_sector": "SE",
+        "daily": {"dates": ["2026-12-20"], "precipitation_mm": [10.0]},
+    }
+    pvmbg = {"success": True, "data": {"provinsi": "DI YOGYAKARTA"}}
+    base_risk = compute_location_risk(-7.55, 110.44, pvmbg, events, weather)
+    assert len(base_risk["factors"]) == 6
+    assert abs(sum(f["weight"] for f in base_risk["factors"]) - 1.0) < 1e-6
+
+    elevated_risk = compute_location_risk(
+        -7.55,
+        110.44,
+        pvmbg,
+        events,
+        weather,
+        air_quality={
+            "available": True,
+            "pm2_5": 95.0,
+            "pm10": 140.0,
+            "sulphur_dioxide": 55.0,
+            "us_aqi": 170,
+            "aqi_category": "Tidak sehat",
+        },
+        terrain=steep,
+        flood={
+            "available": True,
+            "current_discharge_m3s": 28.0,
+            "median_30d_m3s": 10.0,
+            "forecast_7d_max_m3s": 35.0,
+            "anomaly_ratio": 3.5,
+            "flood_level": "Tinggi",
+        },
+    )
+    assert elevated_risk["risk_score"] > base_risk["risk_score"]
+    assert elevated_risk["data_completeness"]["air_quality"] is True
+    assert elevated_risk["data_completeness"]["terrain"] is True
+    assert elevated_risk["data_completeness"]["flood"] is True
+
+    async def fake_radar() -> dict[str, Any]:
+        return {
+            "source": "RainViewer",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "is_stale": False,
+            "disclaimer": "test",
+            "data": {
+                "available": True,
+                "tile_url_template": "https://tilecache.rainviewer.com/v2/radar/abc/256/{z}/{x}/{y}/2/1_1.png",
+                "latest_wib_label": "20:00 WIB",
+                "frames": [],
+            },
+        }
+
+    monkeypatch.setattr(open_data_hub, "get_rain_radar", fake_radar)
+    client = TestClient(app)
+    r_radar = client.get("/api/weather/radar")
+    assert r_radar.status_code == 200
+    assert r_radar.json()["data"]["available"] is True
+    assert "tilecache.rainviewer.com" in r_radar.json()["data"]["tile_url_template"]

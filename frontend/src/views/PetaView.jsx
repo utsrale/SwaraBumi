@@ -17,6 +17,7 @@ import {
   WMS_PROXY_URL,
   getAiRiskAssessment,
   getLocationAwareness,
+  getRainRadar,
   getSpatialLisa,
 } from "../services/api.js";
 import { SECTOR_LABELS_ID } from "../utils/citizenTranslate.js";
@@ -114,6 +115,8 @@ export default function PetaView({
     () => WMS_FOR_FILTER[initialFilter] || null
   );
   const [showQuakes, setShowQuakes] = useState(true);
+  const [showRainRadar, setShowRainRadar] = useState(true);
+  const [radarMeta, setRadarMeta] = useState(null);
   const [showLisa, setShowLisa] = useState(false);
   const [lisaGeojson, setLisaGeojson] = useState(null);
   const [lisaLoading, setLisaLoading] = useState(false);
@@ -134,6 +137,7 @@ export default function PetaView({
   const wmsLayerRef = useRef(null);
   const volcanoLayerRef = useRef(null);
   const quakeLayerRef = useRef(null);
+  const radarLayerRef = useRef(null);
   const lisaLayerRef = useRef(null);
   const userMarkerRef = useRef(null);
   const pinMarkerRef = useRef(null);
@@ -234,11 +238,48 @@ export default function PetaView({
       wmsLayerRef.current = null;
       volcanoLayerRef.current = null;
       quakeLayerRef.current = null;
+      radarLayerRef.current = null;
       lisaLayerRef.current = null;
       userMarkerRef.current = null;
       pinMarkerRef.current = null;
     };
   }, [inspectPoint]);
+
+  // Fetch live RainViewer radar metadata once on mount
+  useEffect(() => {
+    const controller = new AbortController();
+    getRainRadar(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted && res?.data?.available) {
+          setRadarMeta(res.data);
+        }
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Toggle live RainViewer radar overlay (enabled by default)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (radarLayerRef.current) {
+      radarLayerRef.current.remove();
+      radarLayerRef.current = null;
+    }
+    if (!showRainRadar || !radarMeta?.tile_url_template) return;
+
+    const radar = L.tileLayer(radarMeta.tile_url_template, {
+      opacity: 0.55,
+      zIndex: 350,
+      maxNativeZoom: 7,
+      maxZoom: 18,
+      attribution: "Radar: RainViewer",
+    });
+    radar.addTo(map);
+    radarLayerRef.current = radar;
+  }, [showRainRadar, radarMeta]);
 
   // Update active PVMBG WMS layer (optional; off by default so WAF blocks don't trigger 502 on load)
   useEffect(() => {
@@ -446,6 +487,19 @@ export default function PetaView({
 
           <button
             type="button"
+            aria-pressed={showRainRadar}
+            onClick={() => setShowRainRadar((v) => !v)}
+            className={`flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
+              showRainRadar
+                ? "bg-[#0284c7] border-[#0284c7] text-white"
+                : "bg-[var(--surface)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)]"
+            }`}
+          >
+            {t(lang, "map_chip_radar")}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowQuakes((v) => !v)}
             className={`flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm transition-colors ${
               showQuakes
@@ -548,15 +602,61 @@ export default function PetaView({
                 </div>
 
                 {pinData?.risk && (
-                  <div className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-2.5 space-y-1">
-                    <div className="text-[11px] font-semibold text-[var(--muted)]">
-                      Kondisi sekitar
+                  <div className="rounded-[10px] border border-[var(--line)] bg-[var(--surface)] p-2.5 space-y-2">
+                    <div>
+                      <div className="text-[11px] font-semibold text-[var(--muted)]">
+                        Kondisi sekitar
+                      </div>
+                      <div className="text-sm font-extrabold text-[var(--accent)]">
+                        {citizenStatusLabel(pinData.risk.risk_level)}
+                        <span className="ml-1.5 text-xs font-bold text-[var(--muted)] tabular-nums">
+                          ({pinData.risk.risk_score}/100)
+                        </span>
+                      </div>
+                      <div className="text-xs text-[var(--ink)]">
+                        {citizenRainLabel(pinData.risk.weather)}
+                      </div>
                     </div>
-                    <div className="text-sm font-extrabold text-[var(--accent)]">
-                      {citizenStatusLabel(pinData.risk.risk_level)}
-                    </div>
-                    <div className="text-xs text-[var(--ink)]">
-                      {citizenRainLabel(pinData.risk.weather)}
+
+                    <div className="grid grid-cols-1 gap-1.5 pt-2 border-t border-[var(--line)] text-xs">
+                      {pinData.risk.terrain?.available && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--muted)]">
+                            {t(lang, "terrain_elevation")} &amp; lereng
+                          </span>
+                          <span className="font-bold text-[var(--ink)] text-right tabular-nums">
+                            {formatDecimalId(pinData.risk.terrain.elevation_m, 0)} mdpl ·{" "}
+                            {pinData.risk.terrain.slope_class} (
+                            {formatDecimalId(pinData.risk.terrain.slope_deg, 1)}°)
+                          </span>
+                        </div>
+                      )}
+                      {pinData.risk.terrain?.coastal_lowland && (
+                        <div className="text-[11px] font-semibold text-[var(--status-3)]">
+                          Dataran rendah pantai (≤ 15 mdpl): kenali jalur evakuasi tinggi.
+                        </div>
+                      )}
+                      {pinData.risk.air_quality?.available && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--muted)]">Udara &amp; abu</span>
+                          <span className="font-bold text-[var(--ink)] text-right tabular-nums">
+                            {pinData.risk.air_quality.aqi_category} (AQI{" "}
+                            {pinData.risk.air_quality.us_aqi}, PM10{" "}
+                            {formatDecimalId(pinData.risk.air_quality.pm10, 1)}, SO₂{" "}
+                            {formatDecimalId(pinData.risk.air_quality.sulphur_dioxide, 1)})
+                          </span>
+                        </div>
+                      )}
+                      {pinData.risk.flood?.available && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--muted)]">Debit sungai</span>
+                          <span className="font-bold text-[var(--ink)] text-right tabular-nums">
+                            {pinData.risk.flood.flood_level} (
+                            {formatDecimalId(pinData.risk.flood.current_discharge_m3s, 1)} m³/s,
+                            7h {formatDecimalId(pinData.risk.flood.forecast_7d_max_m3s, 1)})
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -692,6 +792,23 @@ export default function PetaView({
                           : {lang === "en" ? "Enable chip to show dense clusters" : "Aktifkan chip untuk melihat klaster padat"}
                         </span>
                       </div>
+                      {showRainRadar && (
+                        <div className="flex items-start gap-2 text-xs pt-1">
+                          <span
+                            className="w-3 h-3 rounded-[3px] shrink-0 mt-0.5"
+                            style={{
+                              background:
+                                "linear-gradient(90deg, #38bdf8 0%, #facc15 55%, #ef4444 100%)",
+                            }}
+                          />
+                          <span className="text-[var(--muted)]">
+                            <strong className="text-[var(--ink)]">
+                              {lang === "en" ? "Live Rain Radar" : "Radar Hujan Live"}
+                            </strong>
+                            : {radarMeta?.latest_wib_label ? `RainViewer (${radarMeta.latest_wib_label})` : "RainViewer"}
+                          </span>
+                        </div>
+                      )}
                     </>
                   )}
                 </div>

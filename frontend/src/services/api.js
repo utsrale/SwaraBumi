@@ -87,6 +87,10 @@ export function getAiRiskAssessment(lat, lng, signal) {
   return fetchJson(`/api/ai/risk-assessment?${qs.toString()}`, signal);
 }
 
+export function getRainRadar(signal) {
+  return fetchJson("/api/weather/radar", signal);
+}
+
 export function getSpatialExportUrl(format = "geojson", days = 30, minMag = 4.0) {
   const qs = new URLSearchParams({
     format,

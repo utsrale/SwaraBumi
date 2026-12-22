@@ -380,16 +380,32 @@ async def get_ai_anomalies(
     }
 
 
+@app.get("/api/weather/radar")
+async def get_weather_radar() -> dict[str, Any]:
+    """Return latest live rain radar tile URL template from RainViewer."""
+    return await open_data_hub.get_rain_radar()
+
+
 @app.get("/api/ai/risk-assessment")
 async def get_ai_risk_assessment(
     lat: float = Query(-7.7956, ge=-15.0, le=10.0),
     lng: float = Query(110.3695, ge=90.0, le=145.0),
 ) -> dict[str, Any]:
-    """Compute explainable multi-hazard location risk & deterministic AI brief."""
-    pvmbg_resp, usgs_resp, weather_resp = await asyncio.gather(
+    """Compute explainable 6-factor multi-hazard location risk & deterministic AI brief."""
+    (
+        pvmbg_resp,
+        usgs_resp,
+        weather_resp,
+        aq_resp,
+        terrain_resp,
+        flood_resp,
+    ) = await asyncio.gather(
         open_data_hub.get_pvmbg_location(lat=lat, lng=lng),
         open_data_hub.get_usgs_earthquakes(days=30, min_magnitude=3.5),
         open_data_hub.get_weather_risk(lat=lat, lng=lng),
+        open_data_hub.get_air_quality(lat=lat, lng=lng),
+        open_data_hub.get_terrain_profile(lat=lat, lng=lng),
+        open_data_hub.get_river_flood(lat=lat, lng=lng),
     )
     risk = compute_location_risk(
         lat=lat,
@@ -397,6 +413,9 @@ async def get_ai_risk_assessment(
         pvmbg_location=pvmbg_resp["data"],
         usgs_events=usgs_resp["data"],
         weather=weather_resp["data"],
+        air_quality=aq_resp["data"],
+        terrain=terrain_resp["data"],
+        flood=flood_resp["data"],
     )
     lisa = compute_lisa_analysis(usgs_resp["data"])
     anom = detect_seismic_anomalies(usgs_resp["data"])

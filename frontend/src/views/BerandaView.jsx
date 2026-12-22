@@ -9,6 +9,8 @@ import {
   Phone,
   Share2,
   ShieldAlert,
+  Waves,
+  Wind,
 } from "lucide-react";
 import ComplianceBanner from "../components/ComplianceBanner.jsx";
 import EChartBox from "../components/EChartBox.jsx";
@@ -152,12 +154,21 @@ function buildDailyActions(locationRisk, nearestVolcano, activeTsunami, rainInfo
   ];
 }
 
-function buildWhatsAppShareUrl({ cityShort, statusLabel, rainLabel, tsunamiText, volcanoText }) {
+function buildWhatsAppShareUrl({
+  cityShort,
+  statusLabel,
+  rainLabel,
+  tsunamiText,
+  volcanoText,
+  airQualityText,
+  elevationText,
+}) {
   const lines = [
-    `Info Siaga SwaraBumi: ${cityShort}`,
+    `Info Siaga SwaraBumi: ${cityShort}${elevationText ? ` (${elevationText})` : ""}`,
     `Kondisi: ${statusLabel}`,
     `Cuaca dan longsor: ${rainLabel}`,
     `Gempa dan tsunami: ${tsunamiText}`,
+    airQualityText ? `Kualitas udara: ${airQualityText}` : "",
     volcanoText ? `Gunung terdekat: ${volcanoText}` : "",
     "Tetap waspada dan ikuti arahan resmi BMKG, PVMBG, atau BPBD setempat.",
     "Sumber: https://swarabumi.web.id",
@@ -394,37 +405,66 @@ export default function BerandaView({
     citizenStatus.shortNote,
   ]);
 
-  const whatsAppShareUrl = useMemo(
-    () =>
-      buildWhatsAppShareUrl({
-        cityShort,
-        statusLabel: citizenStatus.badgeText,
-        rainLabel: `${rainInfo.label} (${rainInfo.sublabel.toLowerCase()})`,
-        tsunamiText:
-          activeTsunamiCount > 0
-            ? `${activeTsunamiCount} peringatan tsunami aktif`
-            : nearestEarthquake
-              ? `Aman tsunami, gempa terdekat ${Math.round(nearestEarthquake.distanceKm)} km (M ${formatDecimalId(nearestEarthquake.magnitude, 1)})`
-              : "Aman tsunami",
-        volcanoText: nearestVolcano
-          ? `${nearestVolcano.name}, ${Math.round(nearestVolcano.distanceKm)} km`
-          : "",
-      }),
-    [cityShort, citizenStatus.badgeText, rainInfo, activeTsunamiCount, nearestEarthquake, nearestVolcano]
-  );
+  const whatsAppShareUrl = useMemo(() => {
+    const aq = locationRisk?.air_quality;
+    const terrain = locationRisk?.terrain;
+    const airQualityText = aq?.available
+      ? `${aq.aqi_category} (AQI ${aq.us_aqi}, PM10 ${formatDecimalId(aq.pm10, 1)})`
+      : "";
+    const elevationText = terrain?.available
+      ? `${formatDecimalId(terrain.elevation_m, 0)} mdpl`
+      : "";
+    return buildWhatsAppShareUrl({
+      cityShort,
+      statusLabel: citizenStatus.badgeText,
+      rainLabel: `${rainInfo.label} (${rainInfo.sublabel.toLowerCase()})`,
+      tsunamiText:
+        activeTsunamiCount > 0
+          ? `${activeTsunamiCount} peringatan tsunami aktif`
+          : nearestEarthquake
+            ? `Aman tsunami, gempa terdekat ${Math.round(nearestEarthquake.distanceKm)} km (M ${formatDecimalId(nearestEarthquake.magnitude, 1)})`
+            : "Aman tsunami",
+      volcanoText: nearestVolcano
+        ? `${nearestVolcano.name}, ${Math.round(nearestVolcano.distanceKm)} km`
+        : "",
+      airQualityText,
+      elevationText,
+    });
+  }, [
+    cityShort,
+    citizenStatus.badgeText,
+    rainInfo,
+    activeTsunamiCount,
+    nearestEarthquake,
+    nearestVolcano,
+    locationRisk?.air_quality,
+    locationRisk?.terrain,
+  ]);
 
   const hazardSummary = useMemo(() => {
     const dominantSector = locationRisk?.weather?.dominant_wind_sector;
     const windLabel = dominantSector && SECTOR_LABELS_ID[dominantSector]
       ? `Angin menuju ${SECTOR_LABELS_ID[dominantSector]}`
       : "Arah angin terpantau normal";
+    const aq = locationRisk?.air_quality;
+    const terrain = locationRisk?.terrain;
+    const flood = locationRisk?.flood;
+
+    const elevShort = terrain?.available
+      ? `${formatDecimalId(terrain.elevation_m, 0)} mdpl`
+      : "";
+    const slopeShort = terrain?.available
+      ? `Lereng ${terrain.slope_class?.toLowerCase()} ${formatDecimalId(terrain.slope_deg, 1)}°`
+      : "";
 
     return [
       {
         id: "kondisi_lokasi",
         label: t(lang, "card_condition"),
         value: citizenStatus.badgeText,
-        sublabel: simplifyTopDriver(locationRisk?.brief?.top_driver),
+        sublabel: elevShort
+          ? `${simplifyTopDriver(locationRisk?.brief?.top_driver)} · ${elevShort}`
+          : simplifyTopDriver(locationRisk?.brief?.top_driver),
         onClick: () => onOpenPeta("semua"),
       },
       {
@@ -435,8 +475,8 @@ export default function BerandaView({
             ? `${activeTsunamiCount} peringatan tsunami`
             : t(lang, "tsunami_safe"),
         sublabel: nearestEarthquake
-          ? `Terdekat ${Math.round(nearestEarthquake.distanceKm)} km (M ${formatDecimalId(nearestEarthquake.magnitude, 1)})`
-          : `${enrichedEarthquakes.length} gempa tercatat`,
+          ? `Terdekat ${Math.round(nearestEarthquake.distanceKm)} km (M ${formatDecimalId(nearestEarthquake.magnitude, 1)})${terrain?.coastal_lowland ? " · Dataran rendah" : ""}`
+          : `${enrichedEarthquakes.length} gempa tercatat${terrain?.coastal_lowland ? " · Dataran rendah" : ""}`,
         onClick: () => {
           const target = nearestEarthquake || enrichedEarthquakes[0];
           if (target) {
@@ -449,7 +489,7 @@ export default function BerandaView({
         id: "gerakan_tanah",
         label: t(lang, "card_weather"),
         value: rainInfo.label,
-        sublabel: rainInfo.sublabel,
+        sublabel: slopeShort ? `${rainInfo.sublabel} · ${slopeShort}` : rainInfo.sublabel,
         onClick: () => {
           if (enrichedLandslides[0]) {
             setSelectedLandslide(enrichedLandslides[0]);
@@ -473,8 +513,35 @@ export default function BerandaView({
           }
         },
       },
+      {
+        id: "kualitas_udara",
+        label: t(lang, "card_air_quality"),
+        value: aq?.available ? aq.aqi_category : lang === "en" ? "Loading..." : "Memeriksa...",
+        sublabel: aq?.available
+          ? `AQI ${aq.us_aqi} · PM10 ${formatDecimalId(aq.pm10, 1)} · SO₂ ${formatDecimalId(aq.sulphur_dioxide, 1)}`
+          : lang === "en"
+            ? "PM2.5, PM10 & sulfur data"
+            : "Pantauan PM2.5, PM10 & SO₂",
+        onClick: () => onOpenLab?.(),
+      },
+      {
+        id: "debit_sungai",
+        label: t(lang, "card_river_flood"),
+        value: flood?.available
+          ? flood.flood_level
+          : lang === "en"
+            ? "Loading..."
+            : "Memeriksa...",
+        sublabel: flood?.available
+          ? `${formatDecimalId(flood.current_discharge_m3s, 1)} m³/s · Puncak 7h ${formatDecimalId(flood.forecast_7d_max_m3s, 1)} m³/s`
+          : lang === "en"
+            ? "Copernicus GloFAS river flow"
+            : "Debit sungai Copernicus GloFAS",
+        onClick: () => onOpenPeta("semua"),
+      },
     ];
   }, [
+    lang,
     locationRisk,
     citizenStatus.badgeText,
     activeTsunamiCount,
@@ -485,6 +552,7 @@ export default function BerandaView({
     nearestVolcano,
     enrichedVolcanoes.length,
     onOpenPeta,
+    onOpenLab,
     onSelectVolcano,
   ]);
 
@@ -1565,9 +1633,9 @@ export default function BerandaView({
         </div>
       </section>
 
-      {/* 4 Citizen-Friendly Summary Cards */}
+      {/* 6 Citizen-Friendly Summary Cards */}
       <section aria-label="Ringkasan kondisi sekitar">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {hazardSummary.map((card) => (
             <button
               key={card.id}
@@ -1579,6 +1647,14 @@ export default function BerandaView({
                 <div className="w-10 h-10 rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
                   <ShieldAlert size={20} strokeWidth={2} aria-hidden="true" />
                 </div>
+              ) : card.id === "kualitas_udara" ? (
+                <div className="w-10 h-10 rounded-[12px] bg-[#EBF6FF] text-[#0284C7] flex items-center justify-center shrink-0">
+                  <Wind size={20} strokeWidth={2} aria-hidden="true" />
+                </div>
+              ) : card.id === "debit_sungai" ? (
+                <div className="w-10 h-10 rounded-[12px] bg-[#E0F2FE] text-[#0369A1] flex items-center justify-center shrink-0">
+                  <Waves size={20} strokeWidth={2} aria-hidden="true" />
+                </div>
               ) : (
                 <HazardIconTile type={card.id} />
               )}
@@ -1586,10 +1662,10 @@ export default function BerandaView({
                 <div className="text-xs font-semibold text-[var(--muted)]">
                   {card.label}
                 </div>
-                <div className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug mt-0.5">
+                <div className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug mt-0.5 tabular-nums">
                   {card.value}
                 </div>
-                <div className="text-xs text-[var(--muted)] leading-snug mt-0.5">
+                <div className="text-xs text-[var(--muted)] leading-snug mt-0.5 tabular-nums">
                   {card.sublabel}
                 </div>
               </div>

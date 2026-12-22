@@ -68,6 +68,73 @@ LANDSLIDE_WATCH_REGIONS: list[dict[str, Any]] = [
 ]
 
 
+def _classify_aqi(us_aqi: float | None) -> str:
+    if us_aqi is None:
+        return "Belum tersedia"
+    if us_aqi <= 50:
+        return "Baik"
+    if us_aqi <= 100:
+        return "Sedang"
+    if us_aqi <= 150:
+        return "Tidak sehat bagi sensitif"
+    if us_aqi <= 200:
+        return "Tidak sehat"
+    return "Sangat tidak sehat"
+
+
+def compute_slope_from_stencil(
+    elevations: list[float],
+    lat: float,
+    step_m: float = 100.0,
+) -> dict[str, Any]:
+    """Estimate elevation & terrain slope from a 5-point DEM stencil [C, N, S, E, W]."""
+    _ = lat
+    if not isinstance(elevations, list) or len(elevations) < 5:
+        return {
+            "available": False,
+            "elevation_m": None,
+            "slope_deg": None,
+            "slope_pct": None,
+            "slope_class": "Belum tersedia",
+            "coastal_lowland": False,
+        }
+    try:
+        z_c, z_n, z_s, z_e, z_w = (float(elevations[i]) for i in range(5))
+    except (TypeError, ValueError):
+        return {
+            "available": False,
+            "elevation_m": None,
+            "slope_deg": None,
+            "slope_pct": None,
+            "slope_class": "Belum tersedia",
+            "coastal_lowland": False,
+        }
+    safe_step = max(1.0, float(step_m))
+    dz_dy = (z_n - z_s) / (2.0 * safe_step)
+    dz_dx = (z_e - z_w) / (2.0 * safe_step)
+    grad = math.hypot(dz_dx, dz_dy)
+    slope_deg = round(math.degrees(math.atan(grad)), 1)
+    slope_pct = round(grad * 100.0, 1)
+
+    if slope_deg >= 30.0:
+        slope_class = "Sangat curam"
+    elif slope_deg >= 15.0:
+        slope_class = "Curam"
+    elif slope_deg >= 5.0:
+        slope_class = "Landai"
+    else:
+        slope_class = "Datar"
+
+    return {
+        "available": True,
+        "elevation_m": round(z_c, 1),
+        "slope_deg": slope_deg,
+        "slope_pct": slope_pct,
+        "slope_class": slope_class,
+        "coastal_lowland": bool(z_c <= 15.0),
+    }
+
+
 def _degrees_to_sector(deg: float | None) -> str | None:
     """Convert meteorological wind direction degrees (0..360) into 8-sector compass."""
     if deg is None or not math.isfinite(deg):
@@ -474,6 +541,281 @@ class OpenDataHub:
                     "wind_direction_deg": [],
                     "temp_max_c": [],
                 },
+            }
+            return self._wrap(fallback, datetime.now(timezone.utc), True)
+
+    async def get_air_quality(self, lat: float, lng: float) -> dict[str, Any]:
+        """Fetch live PM2.5, PM10 (ash/dust), SO2 (sulfur), and AQI from Open-Meteo."""
+        cache_key = f"aq:{lat:.2f}:{lng:.2f}"
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            data, fetched_at, is_stale = cached
+            return self._wrap(data, fetched_at, is_stale)
+
+        params = {
+            "latitude": round(lat, 4),
+            "longitude": round(lng, 4),
+            "current": "pm10,pm2_5,sulphur_dioxide,european_aqi,us_aqi",
+            "hourly": "pm10,pm2_5,sulphur_dioxide",
+            "forecast_days": 2,
+            "timezone": "Asia/Jakarta",
+        }
+        try:
+            async with self._client() as client:
+                resp = await client.get(settings.open_meteo_air_quality_url, params=params)
+                resp.raise_for_status()
+                raw = resp.json()
+
+            current = raw.get("current") or {}
+            hourly = raw.get("hourly") or {}
+            pm2_5 = float(current.get("pm2_5") or 0.0)
+            pm10 = float(current.get("pm10") or 0.0)
+            so2 = float(current.get("sulphur_dioxide") or 0.0)
+            us_aqi = int(round(float(current.get("us_aqi") or 0.0)))
+            eu_aqi = int(round(float(current.get("european_aqi") or 0.0)))
+
+            h_pm10 = [float(v or 0.0) for v in (hourly.get("pm10") or [])[:24]]
+            h_so2 = [float(v or 0.0) for v in (hourly.get("sulphur_dioxide") or [])[:24]]
+            peak_pm10 = round(max(h_pm10) if h_pm10 else pm10, 1)
+            peak_so2 = round(max(h_so2) if h_so2 else so2, 1)
+
+            data = {
+                "available": True,
+                "pm2_5": round(pm2_5, 1),
+                "pm10": round(pm10, 1),
+                "sulphur_dioxide": round(so2, 1),
+                "us_aqi": us_aqi,
+                "european_aqi": eu_aqi,
+                "aqi_category": _classify_aqi(us_aqi),
+                "peak_pm10_24h": peak_pm10,
+                "peak_so2_24h": peak_so2,
+                "ash_dust_alert": bool(pm10 >= 100.0 or peak_pm10 >= 120.0),
+                "so2_alert": bool(so2 >= 40.0 or peak_so2 >= 60.0),
+                "measured_at": current.get("time"),
+            }
+            fetched_at = self._set_cache(cache_key, data)
+            return self._wrap(data, fetched_at, False)
+        except Exception:
+            stale = self._get_stale(cache_key)
+            if stale is not None:
+                return self._wrap(stale[0], stale[1], True)
+            fallback = {
+                "available": False,
+                "pm2_5": None,
+                "pm10": None,
+                "sulphur_dioxide": None,
+                "us_aqi": None,
+                "european_aqi": None,
+                "aqi_category": "Belum tersedia",
+                "peak_pm10_24h": None,
+                "peak_so2_24h": None,
+                "ash_dust_alert": False,
+                "so2_alert": False,
+                "measured_at": None,
+            }
+            return self._wrap(fallback, datetime.now(timezone.utc), True)
+
+    async def get_terrain_profile(self, lat: float, lng: float) -> dict[str, Any]:
+        """Fetch 5-point DEM elevation stencil and derive slope angle & lowland flag."""
+        cache_key = f"dem:{lat:.3f}:{lng:.3f}"
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            data, fetched_at, is_stale = cached
+            return self._wrap(data, fetched_at, is_stale)
+
+        d_lat = 0.0009
+        d_lng = 0.0009 / max(0.2, math.cos(math.radians(lat)))
+        params = {
+            "latitude": (
+                f"{lat:.5f},{lat + d_lat:.5f},{lat - d_lat:.5f},{lat:.5f},{lat:.5f}"
+            ),
+            "longitude": (
+                f"{lng:.5f},{lng:.5f},{lng:.5f},{lng + d_lng:.5f},{lng - d_lng:.5f}"
+            ),
+        }
+        try:
+            async with self._client() as client:
+                resp = await client.get(settings.open_meteo_elevation_url, params=params)
+                resp.raise_for_status()
+                raw = resp.json()
+
+            elevs = raw.get("elevation") or []
+            data = compute_slope_from_stencil(elevs, lat=lat, step_m=100.0)
+            fetched_at = self._set_cache(cache_key, data)
+            return self._wrap(data, fetched_at, False)
+        except Exception:
+            stale = self._get_stale(cache_key)
+            if stale is not None:
+                return self._wrap(stale[0], stale[1], True)
+            return self._wrap(
+                compute_slope_from_stencil([], lat=lat),
+                datetime.now(timezone.utc),
+                True,
+            )
+
+    async def get_river_flood(self, lat: float, lng: float) -> dict[str, Any]:
+        """Fetch Copernicus GloFAS river discharge (30d past + 7d forecast)."""
+        cache_key = f"flood:{lat:.2f}:{lng:.2f}"
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            data, fetched_at, is_stale = cached
+            return self._wrap(data, fetched_at, is_stale)
+
+        params = {
+            "latitude": round(lat, 4),
+            "longitude": round(lng, 4),
+            "daily": "river_discharge,river_discharge_max",
+            "past_days": 30,
+            "forecast_days": 7,
+        }
+        try:
+            async with self._client() as client:
+                resp = await client.get(settings.open_meteo_flood_url, params=params)
+                resp.raise_for_status()
+                raw = resp.json()
+
+            daily = raw.get("daily") or {}
+            dates = list(daily.get("time") or [])
+            discharge_raw = daily.get("river_discharge") or []
+            discharge_max_raw = daily.get("river_discharge_max") or []
+
+            discharge = [float(v) if v is not None else None for v in discharge_raw]
+            discharge_max = [float(v) if v is not None else None for v in discharge_max_raw]
+            valid_past = [v for v in discharge[:30] if v is not None and math.isfinite(v)]
+            valid_fc_max = [
+                v for v in discharge_max[30:] if v is not None and math.isfinite(v)
+            ]
+            if not valid_fc_max:
+                valid_fc_max = [
+                    v for v in discharge[30:] if v is not None and math.isfinite(v)
+                ]
+
+            if not valid_past and not valid_fc_max:
+                fallback = {
+                    "available": False,
+                    "current_discharge_m3s": None,
+                    "median_30d_m3s": None,
+                    "forecast_7d_max_m3s": None,
+                    "anomaly_ratio": None,
+                    "flood_level": "Belum tersedia",
+                    "daily_dates": [],
+                    "daily_discharge": [],
+                }
+                return self._wrap(fallback, datetime.now(timezone.utc), False)
+
+            current_val = valid_past[-1] if valid_past else (valid_fc_max[0] if valid_fc_max else 0.0)
+            sorted_past = sorted(valid_past) if valid_past else [current_val]
+            mid = len(sorted_past) // 2
+            median_30d = (
+                sorted_past[mid]
+                if len(sorted_past) % 2 == 1
+                else (sorted_past[mid - 1] + sorted_past[mid]) / 2.0
+            )
+            fc_max = max(valid_fc_max) if valid_fc_max else current_val
+            ratio = round(fc_max / max(median_30d, 0.5), 2)
+
+            if ratio >= 2.2 and fc_max >= 15.0:
+                flood_level = "Tinggi"
+            elif ratio >= 1.45 and fc_max >= 5.0:
+                flood_level = "Meningkat"
+            else:
+                flood_level = "Normal"
+
+            tail_dates = dates[-14:]
+            tail_vals = [
+                round(v, 2) if v is not None and math.isfinite(v) else None
+                for v in discharge[-14:]
+            ]
+            data = {
+                "available": True,
+                "current_discharge_m3s": round(current_val, 2),
+                "median_30d_m3s": round(median_30d, 2),
+                "forecast_7d_max_m3s": round(fc_max, 2),
+                "anomaly_ratio": ratio,
+                "flood_level": flood_level,
+                "daily_dates": tail_dates,
+                "daily_discharge": tail_vals,
+            }
+            fetched_at = self._set_cache(cache_key, data)
+            return self._wrap(data, fetched_at, False)
+        except Exception:
+            stale = self._get_stale(cache_key)
+            if stale is not None:
+                return self._wrap(stale[0], stale[1], True)
+            fallback = {
+                "available": False,
+                "current_discharge_m3s": None,
+                "median_30d_m3s": None,
+                "forecast_7d_max_m3s": None,
+                "anomaly_ratio": None,
+                "flood_level": "Belum tersedia",
+                "daily_dates": [],
+                "daily_discharge": [],
+            }
+            return self._wrap(fallback, datetime.now(timezone.utc), True)
+
+    async def get_rain_radar(self) -> dict[str, Any]:
+        """Fetch latest live rain radar tile metadata from RainViewer."""
+        cache_key = "rainviewer:radar"
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            data, fetched_at, is_stale = cached
+            return self._wrap(data, fetched_at, is_stale)
+
+        try:
+            async with self._client() as client:
+                resp = await client.get(settings.rainviewer_api_url)
+                resp.raise_for_status()
+                raw = resp.json()
+
+            host = str(raw.get("host") or "https://tilecache.rainviewer.com").rstrip("/")
+            radar = raw.get("radar") or {}
+            past_frames = radar.get("past") or []
+            nowcast_frames = radar.get("nowcast") or []
+            latest = past_frames[-1] if past_frames else (nowcast_frames[0] if nowcast_frames else None)
+            if not latest or not latest.get("path"):
+                raise ValueError("RainViewer radar frame tidak tersedia")
+
+            ts_sec = int(latest.get("time") or time.time())
+            dt_utc = datetime.fromtimestamp(ts_sec, tz=timezone.utc)
+            wib_label = dt_utc.astimezone(WIB_TZ).strftime("%H:%M WIB")
+            tile_url_template = f"{host}{latest['path']}/256/{{z}}/{{x}}/{{y}}/2/1_1.png"
+
+            frames = [
+                {
+                    "time": int(f.get("time") or 0),
+                    "path": str(f.get("path") or ""),
+                    "wib_label": datetime.fromtimestamp(
+                        int(f.get("time") or ts_sec), tz=timezone.utc
+                    )
+                    .astimezone(WIB_TZ)
+                    .strftime("%H:%M WIB"),
+                }
+                for f in past_frames[-6:]
+                if f.get("path")
+            ]
+
+            data = {
+                "available": True,
+                "host": host,
+                "tile_url_template": tile_url_template,
+                "latest_timestamp_iso": dt_utc.isoformat(),
+                "latest_wib_label": wib_label,
+                "frames": frames,
+            }
+            fetched_at = self._set_cache(cache_key, data)
+            return self._wrap(data, fetched_at, False)
+        except Exception:
+            stale = self._get_stale(cache_key)
+            if stale is not None:
+                return self._wrap(stale[0], stale[1], True)
+            fallback = {
+                "available": False,
+                "host": None,
+                "tile_url_template": None,
+                "latest_timestamp_iso": None,
+                "latest_wib_label": None,
+                "frames": [],
             }
             return self._wrap(fallback, datetime.now(timezone.utc), True)
 

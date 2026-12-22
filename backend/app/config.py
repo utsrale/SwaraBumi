@@ -21,12 +21,20 @@ class Settings(BaseSettings):
     bmkg_base_url: str = "https://data.bmkg.go.id/DataMKG/TEWS"
     usgs_api_url: str = "https://earthquake.usgs.gov/fdsnws/event/1/query"
     open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
+    open_meteo_air_quality_url: str = (
+        "https://air-quality-api.open-meteo.com/v1/air-quality"
+    )
+    open_meteo_elevation_url: str = "https://api.open-meteo.com/v1/elevation"
+    open_meteo_flood_url: str = "https://flood-api.open-meteo.com/v1/flood"
+    rainviewer_api_url: str = "https://api.rainviewer.com/public/weather-maps.json"
     open_data_cache_ttl_seconds: int = 300
     use_mock_data: bool = True
     database_url: str = "sqlite:///./data/pola_gunung.db"
     frontend_origin: str = "http://localhost:5173"
 
-    official_source: str = "BMKG, USGS, Open-Meteo & PVMBG (Public/WMS)"
+    official_source: str = (
+        "BMKG, USGS, Open-Meteo (Cuaca/Udara/DEM/GloFAS), RainViewer & PVMBG (Public/WMS)"
+    )
     official_disclaimer: str = (
         "SwaraBumi v2 memadukan data terbuka BMKG, USGS, Open-Meteo, dan layanan "
         "publik/WMS PVMBG. Bukan kanal peringatan dini resmi instansi."

@@ -58,7 +58,9 @@ function citizenStatusLabel(riskLevel) {
 function citizenFactorLabel(key) {
   if (key === "krb") return "Zona rawan resmi PVMBG";
   if (key === "seismic") return "Gempa sekitar 30 hari terakhir";
-  if (key === "hydromet") return "Curah hujan & potensi longsor";
+  if (key === "hydromet") return "Curah hujan & kemiringan lereng";
+  if (key === "flood") return "Debit sungai & potensi banjir";
+  if (key === "air_quality") return "Kualitas udara, debu & gas SO₂";
   if (key === "volcano") return "Jarak ke gunung api terdekat";
   return "Faktor lingkungan";
 }
@@ -588,7 +590,66 @@ export default function SpatialLabView({
             </div>
           </section>
 
-          {/* 2. Peta Wilayah Paling Sering Gempa (30 Hari Terakhir) */}
+          {/* 2. Ringkasan Kualitas Udara, Elevasi & Debit Sungai */}
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Kualitas Udara &amp; Abu
+              </div>
+              <div className="text-lg font-extrabold text-[var(--ink)] tabular-nums">
+                {riskData?.air_quality?.available
+                  ? riskData.air_quality.aqi_category
+                  : "Memuat..."}
+              </div>
+              <p className="text-xs text-[var(--muted)] leading-relaxed tabular-nums">
+                {riskData?.air_quality?.available
+                  ? `US AQI ${riskData.air_quality.us_aqi} · PM2.5 ${riskData.air_quality.pm2_5} · PM10 ${riskData.air_quality.pm10} · SO₂ ${riskData.air_quality.sulphur_dioxide} µg/m³. ${
+                      riskData.air_quality.us_aqi >= 101 || riskData.air_quality.pm10 >= 100
+                        ? "Disarankan memakai masker saat beraktivitas di luar."
+                        : "Udara cukup aman untuk aktivitas luar ruang."
+                    }`
+                  : "Memantau partikel debu/abu (PM10/PM2.5) dan gas belerang (SO₂)."}
+              </p>
+            </div>
+
+            <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Elevasi &amp; Kemiringan Lereng
+              </div>
+              <div className="text-lg font-extrabold text-[var(--ink)] tabular-nums">
+                {riskData?.terrain?.available
+                  ? `${riskData.terrain.elevation_m} mdpl`
+                  : "Memuat..."}
+              </div>
+              <p className="text-xs text-[var(--muted)] leading-relaxed tabular-nums">
+                {riskData?.terrain?.available
+                  ? `Kelas lereng: ${riskData.terrain.slope_class} (${riskData.terrain.slope_deg}° / ${riskData.terrain.slope_pct}%). ${
+                      riskData.terrain.coastal_lowland
+                        ? "Wilayah rendah (≤ 15 mdpl), kenali jalur ke tempat lebih tinggi."
+                        : "Relatif aman dari rendaman pesisir dangkal."
+                    }`
+                  : "Menghitung tinggi tempat dan kemiringan lereng dari data DEM."}
+              </p>
+            </div>
+
+            <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Debit Sungai (GloFAS)
+              </div>
+              <div className="text-lg font-extrabold text-[var(--ink)] tabular-nums">
+                {riskData?.flood?.available
+                  ? riskData.flood.flood_level
+                  : "Memuat..."}
+              </div>
+              <p className="text-xs text-[var(--muted)] leading-relaxed tabular-nums">
+                {riskData?.flood?.available
+                  ? `Saat ini ${riskData.flood.current_discharge_m3s} m³/s · Puncak prakiraan 7 hari ${riskData.flood.forecast_7d_max_m3s} m³/s (${riskData.flood.anomaly_ratio}× median 30 hari).`
+                  : "Memantau prakiraan debit sungai 7 hari ke depan."}
+              </p>
+            </div>
+          </section>
+
+          {/* 3. Peta Wilayah Paling Sering Gempa (30 Hari Terakhir) */}
           <section className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -840,6 +901,59 @@ export default function SpatialLabView({
                   </p>
                 </div>
               )}
+            </div>
+          </section>
+
+          {/* Section 1b: Environmental Telemetry Strip (DEM, GloFAS, Open-Meteo AQ) */}
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <div className="text-xs font-semibold text-[var(--muted)]">
+                DEM 5-Point Stencil (Open-Meteo)
+              </div>
+              <div className="text-lg font-extrabold text-[var(--ink)] mt-1 tabular-nums">
+                {riskData?.terrain?.available
+                  ? `${riskData.terrain.elevation_m} mdpl · ${riskData.terrain.slope_deg}°`
+                  : "—"}
+              </div>
+              <div className="text-xs text-[var(--muted)] mt-1 tabular-nums">
+                {riskData?.terrain?.available
+                  ? `${riskData.terrain.slope_class} (${riskData.terrain.slope_pct}%) · Coastal ≤15m: ${
+                      riskData.terrain.coastal_lowland ? "Ya" : "Tidak"
+                    }`
+                  : "Menghitung profil elevasi..."}
+              </div>
+            </div>
+
+            <div className="rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <div className="text-xs font-semibold text-[var(--muted)]">
+                Hidrologi Sungai (Copernicus GloFAS)
+              </div>
+              <div className="text-lg font-extrabold text-[var(--ink)] mt-1 tabular-nums">
+                {riskData?.flood?.available
+                  ? `${riskData.flood.current_discharge_m3s} m³/s`
+                  : "—"}
+              </div>
+              <div className="text-xs text-[var(--muted)] mt-1 tabular-nums">
+                {riskData?.flood?.available
+                  ? `Status ${riskData.flood.flood_level} · Peak 7d ${riskData.flood.forecast_7d_max_m3s} m³/s · ${riskData.flood.anomaly_ratio}x med30d`
+                  : "Memuat debit sungai..."}
+              </div>
+            </div>
+
+            <div className="rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <div className="text-xs font-semibold text-[var(--muted)]">
+                Kualitas Udara &amp; Abu (Open-Meteo AQ)
+              </div>
+              <div className="text-lg font-extrabold text-[var(--ink)] mt-1 tabular-nums">
+                {riskData?.air_quality?.available
+                  ? `US AQI ${riskData.air_quality.us_aqi}`
+                  : "—"}
+              </div>
+              <div className="text-xs text-[var(--muted)] mt-1 tabular-nums">
+                {riskData?.air_quality?.available
+                  ? `PM2.5 ${riskData.air_quality.pm2_5} · PM10 ${riskData.air_quality.pm10} · SO₂ ${riskData.air_quality.sulphur_dioxide} µg/m³`
+                  : "Memuat kualitas udara..."}
+              </div>
             </div>
           </section>
 

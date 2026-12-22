@@ -19,6 +19,10 @@ export const TRANSLATIONS = {
     card_quake: "Gempa dan tsunami",
     card_weather: "Cuaca dan longsor",
     card_volcano: "Gunung terdekat",
+    card_air_quality: "Kualitas udara & abu",
+    card_river_flood: "Debit sungai & banjir",
+    terrain_elevation: "Elevasi",
+    terrain_slope: "Kemiringan lereng",
     timeline_title: "Linimasa kejadian",
     sidebar_nearby: "Pantauan terdekat",
     sidebar_open_map: "Cek posisi di Peta KRB",
@@ -43,6 +47,7 @@ export const TRANSLATIONS = {
     map_primary_saved: "Dijadikan lokasi utama",
     map_chip_quakes: "Gempa Live",
     map_chip_lisa: "Hotspot LISA",
+    map_chip_radar: "Radar Hujan",
 
     // Analisis
     analysis_citizen_title: "Analisis Kondisi & Sekitar Anda",
@@ -134,6 +139,10 @@ export const TRANSLATIONS = {
     card_quake: "Earthquake & tsunami",
     card_weather: "Rain & landslide",
     card_volcano: "Nearest volcano",
+    card_air_quality: "Air quality & ash",
+    card_river_flood: "River flow & flood",
+    terrain_elevation: "Elevation",
+    terrain_slope: "Terrain slope",
     timeline_title: "Event timeline",
     sidebar_nearby: "Nearest watch",
     sidebar_open_map: "Check KRB Hazard Map",
@@ -158,6 +167,7 @@ export const TRANSLATIONS = {
     map_primary_saved: "Saved as primary location",
     map_chip_quakes: "Live Quakes",
     map_chip_lisa: "LISA Hotspots",
+    map_chip_radar: "Rain Radar",
 
     // Analisis
     analysis_citizen_title: "Local Condition & Risk Analysis",

@@ -207,12 +207,15 @@ def compute_location_risk(
     pvmbg_location: dict[str, Any] | None,
     usgs_events: list[dict[str, Any]],
     weather: dict[str, Any],
+    air_quality: dict[str, Any] | None = None,
+    terrain: dict[str, Any] | None = None,
+    flood: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Compute transparent, weighted 0..100 multi-hazard composite risk score."""
-    # 1. PVMBG KRB (weight 0.30)
+    """Compute transparent, weighted 0..100 multi-hazard composite risk score (6 factors)."""
+    # 1. PVMBG KRB (weight 0.22)
     krb_score, krb_notes = _extract_krb_score(pvmbg_location)
 
-    # 2. Seismic Exposure 30d within 200 km (weight 0.30)
+    # 2. Seismic Exposure 30d within 200 km (weight 0.24)
     nearby_quakes: list[dict[str, Any]] = []
     exposure = 0.0
     for q in usgs_events:
@@ -224,14 +227,66 @@ def compute_location_risk(
             nearby_quakes.append({"dist_km": round(dist, 1), "mag": mag})
     seismic_score = min(100.0, round(exposure * 14.0, 1))
 
-    # 3. Hydrometeorological Rain Trigger via Open-Meteo (weight 0.25)
+    # 3. Hydrometeorological Rain Trigger + DEM Slope Amplifier (weight 0.20)
     past_7d = float(weather.get("past_7d_rain_mm") or 0.0)
     forecast_3d = float(weather.get("forecast_3d_rain_mm") or 0.0)
     max_daily = float(weather.get("max_daily_rain_mm") or 0.0)
     hydromet_raw = (past_7d * 0.45) + (forecast_3d * 0.65) + (max_daily * 0.55)
-    hydromet_score = min(100.0, round(hydromet_raw * 0.65, 1))
+    hydromet_base = hydromet_raw * 0.65
 
-    # 4. Active Volcano Proximity (weight 0.15)
+    terrain_data = terrain if isinstance(terrain, dict) else {"available": False}
+    slope_deg = float(terrain_data.get("slope_deg") or 0.0) if terrain_data.get("available") else 0.0
+    slope_boost = 0.0
+    if terrain_data.get("available"):
+        if slope_deg >= 30.0:
+            slope_boost = 15.0
+        elif slope_deg >= 15.0:
+            slope_boost = 8.0
+        elif slope_deg >= 8.0:
+            slope_boost = 3.0
+    hydromet_score = min(100.0, round(hydromet_base + slope_boost, 1))
+
+    # 4. River Flood / Lahar Discharge via Copernicus GloFAS (weight 0.12)
+    flood_data = flood if isinstance(flood, dict) else {"available": False}
+    if flood_data.get("available"):
+        ratio = float(flood_data.get("anomaly_ratio") or 1.0)
+        fc_max = float(flood_data.get("forecast_7d_max_m3s") or 0.0)
+        if ratio >= 2.2 and fc_max >= 15.0:
+            flood_score = min(95.0, round(78.0 + (ratio - 2.2) * 8.0, 1))
+        elif ratio >= 1.45 and fc_max >= 5.0:
+            flood_score = min(74.0, round(45.0 + (ratio - 1.45) * 35.0, 1))
+        else:
+            flood_score = min(35.0, round(10.0 + max(0.0, ratio - 0.8) * 20.0, 1))
+        flood_detail = (
+            f"Status {flood_data.get('flood_level', 'Normal')} · "
+            f"Saat ini {flood_data.get('current_discharge_m3s', 0)} m³/s · "
+            f"Puncak 7h {fc_max} m³/s ({ratio}x median)"
+        )
+    else:
+        flood_score = 15.0
+        flood_detail = "Data debit sungai GloFAS belum tersedia (nilai dasar netral)"
+
+    # 5. Air Quality, Ash/Dust (PM10) & Sulfur (SO2) (weight 0.10)
+    aq_data = air_quality if isinstance(air_quality, dict) else {"available": False}
+    if aq_data.get("available"):
+        us_aqi = float(aq_data.get("us_aqi") or 0.0)
+        pm10 = float(aq_data.get("pm10") or 0.0)
+        so2 = float(aq_data.get("sulphur_dioxide") or 0.0)
+        aq_base = min(100.0, (us_aqi / 200.0) * 100.0)
+        if pm10 >= 100.0:
+            aq_base = min(100.0, aq_base + 15.0)
+        if so2 >= 40.0:
+            aq_base = min(100.0, aq_base + 12.0)
+        aq_score = round(aq_base, 1)
+        aq_detail = (
+            f"{aq_data.get('aqi_category', '-')} (AQI {int(round(us_aqi))}) · "
+            f"PM10 {pm10:.1f} · SO₂ {so2:.1f} µg/m³"
+        )
+    else:
+        aq_score = 15.0
+        aq_detail = "Data kualitas udara Open-Meteo belum tersedia (nilai dasar netral)"
+
+    # 6. Active Volcano Proximity (weight 0.12)
     nearest_v, v_dist = find_nearest_volcano(lat, lng)
     if v_dist <= 15.0:
         volc_score = 95.0
@@ -245,15 +300,19 @@ def compute_location_risk(
         volc_score = 5.0
 
     weights = {
-        "krb": 0.30,
-        "seismic": 0.30,
-        "hydromet": 0.25,
-        "volcano": 0.15,
+        "krb": 0.22,
+        "seismic": 0.24,
+        "hydromet": 0.20,
+        "flood": 0.12,
+        "air_quality": 0.10,
+        "volcano": 0.12,
     }
     total_score = round(
         krb_score * weights["krb"]
         + seismic_score * weights["seismic"]
         + hydromet_score * weights["hydromet"]
+        + flood_score * weights["flood"]
+        + aq_score * weights["air_quality"]
         + volc_score * weights["volcano"],
         1,
     )
@@ -266,6 +325,12 @@ def compute_location_risk(
         risk_level = "Sedang"
     else:
         risk_level = "Rendah"
+
+    slope_note = (
+        f" · Lereng {terrain_data.get('slope_class')} ({slope_deg:.1f}°)"
+        if terrain_data.get("available")
+        else ""
+    )
 
     factors = [
         {
@@ -293,11 +358,27 @@ def compute_location_risk(
         },
         {
             "key": "hydromet",
-            "label": "Pemicu Hujan Open-Meteo (Longsor/Lahar)",
+            "label": "Pemicu Hujan & Lereng DEM (Longsor/Lahar)",
             "score": hydromet_score,
             "weight": weights["hydromet"],
             "weighted_contribution": round(hydromet_score * weights["hydromet"], 1),
-            "detail": f"Hujan 7h lalu: {past_7d:.1f} mm · Prakiraan 3h: {forecast_3d:.1f} mm",
+            "detail": f"Hujan 7h lalu: {past_7d:.1f} mm · Prakiraan 3h: {forecast_3d:.1f} mm{slope_note}",
+        },
+        {
+            "key": "flood",
+            "label": "Debit Sungai & Banjir (Copernicus GloFAS)",
+            "score": flood_score,
+            "weight": weights["flood"],
+            "weighted_contribution": round(flood_score * weights["flood"], 1),
+            "detail": flood_detail,
+        },
+        {
+            "key": "air_quality",
+            "label": "Kualitas Udara, Abu (PM10) & Gas SO₂",
+            "score": aq_score,
+            "weight": weights["air_quality"],
+            "weighted_contribution": round(aq_score * weights["air_quality"], 1),
+            "detail": aq_detail,
         },
         {
             "key": "volcano",
@@ -322,10 +403,16 @@ def compute_location_risk(
         },
         "factors": factors,
         "weather": weather,
+        "air_quality": aq_data,
+        "terrain": terrain_data,
+        "flood": flood_data,
         "data_completeness": {
             "pvmbg_public": bool(pvmbg_location and pvmbg_location.get("success", True)),
             "usgs_events": len(usgs_events),
             "open_meteo_days": len((weather.get("daily") or {}).get("dates") or []),
+            "air_quality": bool(aq_data.get("available")),
+            "terrain": bool(terrain_data.get("available")),
+            "flood": bool(flood_data.get("available")),
         },
         "disclaimer": settings.stats_disclaimer,
     }
@@ -347,11 +434,24 @@ def build_deterministic_brief(
     )
     top_factor = factors[0]
     weather = risk_assessment.get("weather") or {}
+    aq = risk_assessment.get("air_quality") or {}
+    flood = risk_assessment.get("flood") or {}
 
     actions: list[str] = []
     if top_factor["key"] == "hydromet":
         actions.append(
             "Waspadai potensi longsor lereng dan banjir lahar hujan saat curah hujan tinggi."
+        )
+    elif top_factor["key"] == "flood" or flood.get("flood_level") in ("Meningkat", "Tinggi"):
+        actions.append(
+            "Waspadai kenaikan debit sungai dan hindari beraktivitas di bantaran saat hujan deras."
+        )
+    elif top_factor["key"] == "air_quality" or (
+        aq.get("available")
+        and (float(aq.get("us_aqi") or 0) >= 101 or float(aq.get("pm10") or 0) >= 100)
+    ):
+        actions.append(
+            "Gunakan masker medis atau N95 di luar ruangan karena kualitas udara atau debu/abu sedang meningkat."
         )
     elif top_factor["key"] == "seismic":
         actions.append(
