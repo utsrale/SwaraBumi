@@ -87,6 +87,7 @@ export function evaluateEarlyWarnings({
   radiusKm = 100,
   prefs = DEFAULT_ALERT_PREFS,
   simulatedAlert = null,
+  locationRisk = null,
 } = {}) {
   const mergedPrefs = { ...DEFAULT_ALERT_PREFS, ...(prefs || {}) };
   const alerts = [];
@@ -237,46 +238,96 @@ export function evaluateEarlyWarnings({
     }
   }
 
-  if (mergedPrefs.landslide && Array.isArray(geohazards?.landslides)) {
-    geohazards.landslides.forEach((ls) => {
-      const closest = getClosestWatchedLocation(
-        ls.lat,
-        ls.lon,
-        userLocation,
-        savedLocations
-      );
-      const dist = closest ? closest.distanceKm : null;
-      const matchedLabel = closest ? closest.label : null;
-      const inRadius = dist !== null && dist <= radiusKm;
-      const moveLower = String(ls.movement_type || "").toLowerCase();
-      const levelLower = String(ls.potential_level || "").toLowerCase();
-      const isHighTrigger = moveLower
-        ? moveLower.includes("pemicu tinggi")
-        : levelLower.includes("tinggi") || levelLower.includes("menengah");
-      if (inRadius && isHighTrigger) {
+  if (mergedPrefs.landslide) {
+    if (locationRisk && userLocation) {
+      const cityShort = String(userLocation.label || "Lokasi Anda").split(",")[0].trim();
+      const rain7d = Number(locationRisk?.weather?.past_7d_rain_mm || 0);
+      const rain3d = Number(locationRisk?.weather?.forecast_3d_rain_mm || 0);
+      const floodHigh =
+        Boolean(locationRisk?.flood?.available) &&
+        locationRisk.flood.flood_level === "Tinggi";
+      const heavyRain = rain7d >= 120 || rain3d >= 60;
+
+      if (heavyRain || floodHigh) {
+        const slug = String(userLocation.label || "loc")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-");
+        const title =
+          floodHigh && heavyRain
+            ? `Hujan tinggi & debit sungai tinggi di ${cityShort}`
+            : floodHigh
+              ? `Debit sungai tinggi di sekitar ${cityShort}`
+              : `Hujan tinggi & potensi longsor di ${cityShort}`;
+        const summaryParts = [];
+        if (heavyRain) {
+          summaryParts.push(
+            `Akumulasi hujan 7 hari ${formatDecimalId(rain7d, 0)} mm, prakiraan 3 hari ${formatDecimalId(rain3d, 0)} mm.`
+          );
+        }
+        if (floodHigh) {
+          summaryParts.push(
+            `Debit sungai saat ini ${formatDecimalId(locationRisk.flood.current_discharge_m3s, 1)} m³/s (puncak 7 hari ${formatDecimalId(locationRisk.flood.forecast_7d_max_m3s, 1)} m³/s).`
+          );
+        }
         alerts.push({
-          id: `landslide-${ls.id}`,
+          id: `local-hydromet-${slug}`,
           hazardType: "gerakan_tanah",
-          severity:
-            moveLower.includes("pemicu tinggi") ||
-            (levelLower.includes("tinggi") && !levelLower.includes("menengah"))
-              ? "awas"
-              : "siaga",
+          severity: floodHigh || rain7d >= 150 || rain3d >= 80 ? "awas" : "siaga",
           isSimulation: false,
-          title: `Potensi ${ls.title || "Gerakan Tanah"} dekat ${matchedLabel || "Anda"}`,
-          location: ls.location || ls.region || "Indonesia",
-          distanceKm: dist,
-          matchedLocationLabel: matchedLabel,
-          summary:
-            ls.recommendation ||
-            "Waspadai retakan tanah dan aliran sungai saat hujan lebat berkepanjangan.",
+          title,
+          location: userLocation.label || "Lokasi Anda",
+          distanceKm: null,
+          summary: `${summaryParts.join(" ")} Hindari lereng curam dan bantaran sungai saat hujan deras.`,
           actionLabel: "Lihat Peta",
-          actionTarget: { tab: "peta", filter: "gerakan_tanah" },
+          actionTarget: { tab: "peta", filter: "semua" },
           guideTarget: "tanah",
-          reportedAt: ls.reported_at || "Terbaru",
+          reportedAt: "Terkini",
         });
       }
-    });
+    } else if (Array.isArray(geohazards?.landslides)) {
+      geohazards.landslides.forEach((ls) => {
+        const closest = getClosestWatchedLocation(
+          ls.lat,
+          ls.lon,
+          userLocation,
+          savedLocations
+        );
+        const dist = closest ? closest.distanceKm : null;
+        const matchedLabel = closest ? closest.label : null;
+        const inRadius = dist !== null && dist <= radiusKm;
+        const moveLower = String(ls.movement_type || "").toLowerCase();
+        const levelLower = String(ls.potential_level || "").toLowerCase();
+        const isHighTrigger = moveLower
+          ? moveLower.includes("pemicu tinggi")
+          : levelLower.includes("tinggi") || levelLower.includes("menengah");
+        if (inRadius && isHighTrigger) {
+          const cleanName = String(ls.title || ls.location || "Gerakan Tanah")
+            .replace(/^Pantauan Pemicu Hujan\s*[—-]\s*/i, "")
+            .trim();
+          alerts.push({
+            id: `landslide-${ls.id}`,
+            hazardType: "gerakan_tanah",
+            severity:
+              moveLower.includes("pemicu tinggi") ||
+              (levelLower.includes("tinggi") && !levelLower.includes("menengah"))
+                ? "awas"
+                : "siaga",
+            isSimulation: false,
+            title: `Potensi longsor di ${cleanName}`,
+            location: ls.location || ls.region || "Indonesia",
+            distanceKm: dist,
+            matchedLocationLabel: matchedLabel,
+            summary:
+              ls.recommendation ||
+              "Waspadai retakan tanah dan aliran sungai saat hujan lebat berkepanjangan.",
+            actionLabel: "Lihat Peta",
+            actionTarget: { tab: "peta", filter: "gerakan_tanah" },
+            guideTarget: "tanah",
+            reportedAt: ls.reported_at || "Terbaru",
+          });
+        }
+      });
+    }
   }
 
   return alerts.sort((a, b) => {

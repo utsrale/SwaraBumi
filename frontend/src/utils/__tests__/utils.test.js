@@ -377,6 +377,42 @@ describe("multi-location watchlist warnings", () => {
     expect(warnings[0].matchedLocationLabel).toBe("Rumah Orang Tua (Lumajang)");
     expect(warnings[0].title).toContain("Rumah Orang Tua (Lumajang)");
   });
+
+  it("uses active locationRisk hydromet/flood instead of distant hardcoded regions", () => {
+    const warnings = evaluateEarlyWarnings({
+      volcanoes: [],
+      geohazards: {
+        earthquakes: [],
+        tsunami: { active_warnings: 0 },
+        landslides: [
+          {
+            id: "GT-JATIM-1",
+            title: "Pantauan Pemicu Hujan — Lereng Pronojiwo, Lumajang",
+            location: "Lereng Pronojiwo, Lumajang",
+            lat: -8.21,
+            lon: 112.94,
+            movement_type: "Indikator hidrometeorologi Open-Meteo (pemicu tinggi)",
+          },
+        ],
+      },
+      userLocation: { label: "Surakarta, Jawa Tengah", lat: -7.5666, lng: 110.8167 },
+      savedLocations: [],
+      radiusKm: 100,
+      locationRisk: {
+        weather: { past_7d_rain_mm: 135, forecast_3d_rain_mm: 40 },
+        flood: {
+          available: true,
+          flood_level: "Tinggi",
+          current_discharge_m3s: 24.5,
+          forecast_7d_max_m3s: 60.2,
+        },
+      },
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].title).toContain("Surakarta");
+    expect(warnings[0].title).not.toContain("Lumajang");
+    expect(warnings[0].distanceKm).toBeNull();
+  });
 });
 
 describe("sessionStorage TTL cache", () => {

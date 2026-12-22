@@ -499,19 +499,20 @@ export default function App() {
         volcanoes: volcanoList?.data || [],
         geohazards: geohazardsFeed?.data || null,
         userLocation,
-        savedLocations,
+        savedLocations: [],
         radiusKm,
         prefs: alertPrefs,
         simulatedAlert,
+        locationRisk,
       }),
     [
       volcanoList,
       geohazardsFeed,
       userLocation,
-      savedLocations,
       radiusKm,
       alertPrefs,
       simulatedAlert,
+      locationRisk,
     ]
   );
 

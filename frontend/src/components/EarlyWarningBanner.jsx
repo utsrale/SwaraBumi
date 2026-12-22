@@ -27,7 +27,9 @@ export default function EarlyWarningBanner({
 
   const tone = SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.siaga;
   const distText =
-    alert.distanceKm !== null && alert.distanceKm !== undefined
+    alert.distanceKm !== null &&
+    alert.distanceKm !== undefined &&
+    alert.distanceKm > 0
       ? `Jarak sekitar ${formatDecimalId(alert.distanceKm, 0)} km dari ${alert.matchedLocationLabel || "lokasi Anda"}`
       : alert.location;
 
@@ -77,7 +79,7 @@ export default function EarlyWarningBanner({
               onClick={onOpenCenter}
               className="px-3 py-1.5 min-h-[36px] rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] text-xs font-bold hover:border-[var(--ink)]"
             >
-              Pusat Peringatan
+              Atur Alarm
             </button>
           )}
           {onDismiss && (
