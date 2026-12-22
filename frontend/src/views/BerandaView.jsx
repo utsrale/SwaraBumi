@@ -234,6 +234,8 @@ export default function BerandaView({
   const [showLocDrawer, setShowLocDrawer] = useState(false);
   const [watchNickname, setWatchNickname] = useState("");
   const [watchCityId, setWatchCityId] = useState(PRESET_CITIES[2]?.id || PRESET_CITIES[0].id);
+  const [timelineFilter, setTimelineFilter] = useState("semua");
+  const [visibleTimelineCount, setVisibleTimelineCount] = useState(8);
 
   const enrichedVolcanoes = useMemo(() => {
     return (volcanoes || []).map((v) => ({
@@ -322,7 +324,7 @@ export default function BerandaView({
         earthquakes: enrichedEarthquakes,
         tsunami: tsunamiInfo,
         landslides: enrichedLandslides,
-        hazardFilter: "semua",
+        hazardFilter: timelineFilter,
         scope,
       }),
     [
@@ -330,6 +332,7 @@ export default function BerandaView({
       enrichedEarthquakes,
       tsunamiInfo,
       enrichedLandslides,
+      timelineFilter,
       scope,
     ]
   );
@@ -338,6 +341,22 @@ export default function BerandaView({
     () => timelineGroups.reduce((acc, g) => acc + g.items.length, 0),
     [timelineGroups]
   );
+
+  const visibleTimelineGroups = useMemo(() => {
+    let remaining = visibleTimelineCount;
+    const out = [];
+    for (const group of timelineGroups) {
+      if (remaining <= 0) break;
+      const slice = group.items.slice(0, remaining);
+      if (slice.length > 0) {
+        out.push({ dateGroup: group.dateGroup, items: slice });
+        remaining -= slice.length;
+      }
+    }
+    return out;
+  }, [timelineGroups, visibleTimelineCount]);
+
+  const remainingTimelineCount = Math.max(0, totalTimelineItems - visibleTimelineCount);
 
   const nearestVolcano = useMemo(() => {
     return [...enrichedVolcanoes].sort(
@@ -1576,6 +1595,13 @@ export default function BerandaView({
               >
                 {t(lang, "hero_btn_guide")}
               </button>
+              <button
+                type="button"
+                onClick={() => onOpenPeta("semua")}
+                className="min-h-[44px] px-4 rounded-[10px] border border-[var(--line-strong)] bg-[var(--surface)] hover:border-[var(--accent)] text-[var(--ink)] text-sm font-bold transition-colors"
+              >
+                {lang === "en" ? "Open map" : "Buka Peta"}
+              </button>
               <a
                 href={whatsAppShareUrl}
                 target="_blank"
@@ -1674,277 +1700,163 @@ export default function BerandaView({
         </div>
       </section>
 
-      {/* Responsive 2-Column Main Grid: Main Timeline First on Mobile, 8:4 on Desktop */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left/Main Column: Timeline Header + Vertical Timeline */}
-        <div className="lg:col-span-8 space-y-4 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--ink)]">
-                {t(lang, "timeline_title")}
-              </h2>
-              <span className="px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] tabular-nums">
-                {totalTimelineItems}
-              </span>
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
-              Semua bencana
+      {/* Full-Width Single-Column Event Timeline (Uniform Daily Cards) */}
+      <section aria-label="Linimasa kejadian geologi" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[var(--line)]">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-[var(--ink)]">
+              {t(lang, "timeline_title")}
+            </h2>
+            <span className="px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] tabular-nums">
+              {totalTimelineItems}
             </span>
           </div>
 
-          {/* Chronological 4-Hazard Vertical Timeline */}
-          <section aria-label="Linimasa kejadian geologi" className="space-y-4">
-            {timelineGroups.length === 0 ? (
-              <EmptyState
-                title="Tidak ada kejadian aktif saat ini"
-                description={
-                  scope === "sekitar"
-                    ? `Tidak ada kejadian aktif tercatat dalam radius ${radiusKm} km.`
-                    : "Tidak ada kejadian aktif yang tercatat saat ini."
-                }
-              />
-            ) : (
-              timelineGroups.map((group) => (
-                <div key={group.dateGroup} className="space-y-1">
-                  <div className="flex items-center gap-2 py-1.5">
-                    <div className="w-14 shrink-0" />
-                    <div className="w-9 shrink-0 flex justify-center">
-                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-xs font-bold text-[var(--muted)] whitespace-nowrap">
-                        {group.dateGroup}
-                      </span>
-                    </div>
-                  </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: "semua", label: lang === "en" ? "All" : "Semua" },
+              { id: "gempa_bumi", label: lang === "en" ? "Quakes" : "Gempa" },
+              { id: "gunung_api", label: lang === "en" ? "Volcano" : "Gunung" },
+              { id: "gerakan_tanah", label: lang === "en" ? "Landslide" : "Longsor" },
+            ].map((chip) => {
+              const active = timelineFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setTimelineFilter(chip.id);
+                    setVisibleTimelineCount(8);
+                  }}
+                  className={`min-h-[32px] px-3 rounded-full border text-xs font-bold transition-colors ${
+                    active
+                      ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]"
+                      : "bg-[var(--surface)] border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-                  <div>
-                    {group.items.map((item, idx) => {
-                      const isLast = idx === group.items.length - 1;
-                      const nodeTone = !item.prominent
-                        ? "bg-[var(--surface)] text-[var(--muted)] border-[var(--line-strong)]"
-                        : item.hazardType === "gunung_api"
-                          ? item.level >= 4
-                            ? "bg-[var(--status-4)] text-white border-[var(--status-4)]"
-                            : "bg-[var(--status-3)] text-white border-[var(--status-3)]"
-                          : item.hazardType === "gempa_bumi"
-                            ? "bg-[var(--status-2)] text-[var(--status-2-ink)] border-[var(--status-2)]"
-                            : item.hazardType === "tsunami"
-                              ? "bg-[var(--tsunami-hero)] text-white border-[var(--tsunami-hero)]"
-                              : "bg-[var(--status-3)] text-white border-[var(--status-3)]";
+        {visibleTimelineGroups.length === 0 ? (
+          <EmptyState
+            title="Tidak ada kejadian aktif saat ini"
+            description={
+              scope === "sekitar"
+                ? `Tidak ada kejadian aktif tercatat dalam radius ${radiusKm} km.`
+                : "Tidak ada kejadian aktif pada kategori ini."
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            {visibleTimelineGroups.map((group) => (
+              <div key={group.dateGroup} className="space-y-1.5">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                    {group.dateGroup}
+                  </h3>
+                  <span className="text-xs font-semibold text-[var(--muted)] tabular-nums">
+                    {group.items.length} kejadian
+                  </span>
+                </div>
 
-                      const handleOpenItem = () => {
-                        if (item.hazardType === "gunung_api") {
-                          onSelectVolcano(item.raw.id);
-                          setSubview("gunung");
-                        } else if (item.hazardType === "gempa_bumi") {
-                          setSelectedQuake(item.raw);
-                          setSubview("gempa");
-                        } else if (item.hazardType === "tsunami") {
-                          setSubview("tsunami");
-                        } else if (item.hazardType === "gerakan_tanah") {
-                          setSelectedLandslide(item.raw);
-                          setSubview("longsor");
-                        }
-                      };
+                <div className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] divide-y divide-[var(--line)] overflow-hidden">
+                  {group.items.map((item) => {
+                    const badgeClass =
+                      item.badgeTone === "danger"
+                        ? "bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900"
+                        : item.badgeTone === "warn"
+                          ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900"
+                          : "bg-[#EBF6FF] text-[#0369A1] border border-[#BAE6FD] dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-900";
 
-                      return (
-                        <div key={item.id} className="flex items-stretch gap-2">
-                          {/* Time column */}
-                          <div
-                            className={`w-14 shrink-0 text-right pr-1 font-mono text-xs tabular-nums whitespace-nowrap ${
-                              item.prominent
-                                ? "pt-3.5 font-bold text-[var(--ink)]"
-                                : "pt-2.5 font-medium text-[var(--muted)]"
-                            }`}
-                          >
-                            {item.timeLabel}
+                    const handleOpenItem = () => {
+                      if (item.hazardType === "gunung_api") {
+                        onSelectVolcano(item.raw.id);
+                        setSubview("gunung");
+                      } else if (item.hazardType === "gempa_bumi") {
+                        setSelectedQuake(item.raw);
+                        setSubview("gempa");
+                      } else if (item.hazardType === "tsunami") {
+                        setSubview("tsunami");
+                      } else if (item.hazardType === "gerakan_tanah") {
+                        setSelectedLandslide(item.raw);
+                        setSubview("longsor");
+                      }
+                    };
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={handleOpenItem}
+                        className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-[var(--surface-subtle)]/65 transition-colors active:opacity-80"
+                      >
+                        <span
+                          className={`w-[68px] shrink-0 text-center py-1 px-1.5 rounded-[10px] text-xs font-extrabold tabular-nums whitespace-nowrap ${badgeClass}`}
+                        >
+                          {item.badgeText}
+                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-bold text-[var(--ink)] leading-snug truncate">
+                            {item.displayTitle || item.title}
                           </div>
-
-                          {/* Vertical rail + circular hazard node */}
-                          <div className="relative w-9 shrink-0 flex justify-center">
-                            <span
-                              aria-hidden="true"
-                              className={`absolute top-0 w-px bg-[var(--line-strong)] ${
-                                isLast ? "h-5" : "bottom-0"
-                              }`}
-                            />
-                            <span
-                              aria-hidden="true"
-                              className={`relative z-10 rounded-full border flex items-center justify-center shrink-0 ${nodeTone} ${
-                                item.prominent
-                                  ? "w-8 h-8 mt-2.5"
-                                  : "w-6 h-6 mt-2"
-                              }`}
-                            >
-                              <HazardIcon
-                                type={item.hazardType}
-                                size={item.prominent ? 16 : 13}
-                                strokeWidth={1.9}
-                              />
-                            </span>
+                          <div className="text-xs text-[var(--muted)] leading-snug truncate mt-0.5">
+                            {item.subtitle}
                           </div>
-
-                          {/* Event row button */}
-                          <button
-                            type="button"
-                            onClick={handleOpenItem}
-                            className={`flex-1 min-w-0 text-left flex items-center justify-between gap-2 transition-colors active:opacity-75 ${
-                              item.prominent
-                                ? "py-2.5 px-3 my-1 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] hover:border-[var(--line-strong)]"
-                                : "py-2 px-1.5 min-h-[40px] hover:bg-[var(--surface-subtle)]/40 rounded-[8px]"
-                            }`}
-                          >
-                            {item.prominent ? (
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm sm:text-base font-extrabold text-[var(--ink)] leading-snug">
-                                    {item.title}
-                                  </span>
-                                  {item.hazardType === "gunung_api" ? (
-                                    <StatusBadge
-                                      level={item.level}
-                                      label={item.metaLabel}
-                                    />
-                                  ) : (
-                                    <span
-                                      className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
-                                        item.hazardType === "gempa_bumi"
-                                          ? "bg-[var(--gempa-bg)] text-[var(--gempa-ink)]"
-                                          : item.hazardType === "tsunami"
-                                            ? "bg-[var(--tsunami-bg)] text-[var(--tsunami-ink)]"
-                                            : "bg-[var(--longsor-bg)] text-[var(--longsor-ink)]"
-                                      }`}
-                                    >
-                                      {item.hazardType === "gempa_bumi"
-                                        ? `M ${formatDecimalId(item.raw?.magnitude, 1)}`
-                                        : item.hazardType === "tsunami"
-                                          ? "Peringatan"
-                                          : "Tinggi"}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-xs text-[var(--muted)] leading-snug">
-                                  {item.subtitle}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="min-w-0 flex items-baseline justify-between gap-2 flex-1">
-                                <span className="text-sm font-medium text-[var(--ink)] truncate">
-                                  {item.compactTitle}
-                                </span>
-                                <span className="text-xs text-[var(--muted)] shrink-0">
-                                  {item.metaLabel}
-                                </span>
-                              </div>
-                            )}
-
-                            <ChevronRight
-                              size={16}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                              className="shrink-0 text-[var(--muted)]"
-                            />
-                          </button>
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-          </section>
-        </div>
 
-        {/* Right Sidebar on Desktop / Bottom Stack on Mobile */}
-        <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
-          {/* Card 1: Pantauan Terdekat & CTA Peta KRB */}
-          <section
-            aria-label="Pantauan terdekat dan Peta KRB"
-            className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3"
-          >
-            <div className="space-y-0.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                {t(lang, "sidebar_nearby")}
+                        <div className="shrink-0 flex items-center gap-2">
+                          <span className="text-xs font-semibold text-[var(--muted)] tabular-nums whitespace-nowrap">
+                            {item.hasTime ? `${item.timeLabel} WIB` : item.timeLabel}
+                          </span>
+                          <ChevronRight
+                            size={16}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                            className="text-[var(--muted)]"
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="text-base font-extrabold text-[var(--ink)] truncate">
-                {nearbyAlert
-                  ? `${nearbyAlert.name} · ${formatDecimalId(nearbyAlert.distanceKm, 0)} km`
-                  : locationStatus === "detecting"
-                    ? "Mendeteksi lokasi GPS..."
-                    : userLocation.label}
-              </div>
+            ))}
+
+            <div className="flex items-center justify-center pt-1 gap-3">
+              {remainingTimelineCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setVisibleTimelineCount((c) => c + 10)}
+                  className="min-h-[42px] px-5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] hover:border-[var(--accent)] text-xs font-bold text-[var(--ink)] transition-colors"
+                >
+                  {lang === "en"
+                    ? `Load more (${remainingTimelineCount} more events)`
+                    : `Muat lebih banyak (${remainingTimelineCount} kejadian lainnya)`}
+                </button>
+              ) : (
+                totalTimelineItems > 8 &&
+                visibleTimelineCount > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleTimelineCount(8)}
+                    className="min-h-[38px] px-4 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] transition-colors"
+                  >
+                    {lang === "en" ? "Show less" : "Ringkas daftar"}
+                  </button>
+                )
+              )}
             </div>
+          </div>
+        )}
+      </section>
 
-            <p className="text-xs text-[var(--muted)] leading-relaxed">
-              {nearbyAlert
-                ? `${nearbyAlert.status_label} dari posisi ${userLocation.label.split(",")[0]}. Cek koordinat Anda terhadap zona KRB resmi PVMBG.`
-                : `Pantauan aktif radius ${radiusKm} km (${1 + savedLocations.length} lokasi). Buka peta untuk melihat 5 layer resmi PVMBG.`}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => onOpenPeta("semua")}
-              className="w-full min-h-[44px] px-4 rounded-[10px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>{t(lang, "sidebar_open_map")}</span>
-            </button>
-
-            {onOpenLab && (
-              <button
-                type="button"
-                onClick={onOpenLab}
-                className="w-full min-h-[44px] px-4 rounded-[10px] border border-[var(--line-strong)] hover:border-[var(--accent)] bg-[var(--surface-subtle)] text-xs font-bold text-[var(--ink)] flex items-center justify-center transition-colors"
-              >
-                <span>{t(lang, "sidebar_open_analysis")}</span>
-              </button>
-            )}
-          </section>
-
-          {/* Card 2: Legenda Level Status Gunung Api */}
-          <section
-            aria-label="Legenda level status gunung api"
-            className="rounded-[16px] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3"
-          >
-            <div className="text-xs font-bold text-[var(--muted)]">
-              Level referensi gunung api (katalog SwaraBumi v2)
-            </div>
-            <div className="grid grid-cols-4 gap-1.5 text-center">
-              <div className="space-y-1">
-                <div className="h-8 rounded-[10px] bg-[var(--status-1)] text-white text-lg font-extrabold flex items-center justify-center">
-                  I
-                </div>
-                <span className="text-xs text-[var(--muted)] block">Normal</span>
-              </div>
-              <div className="space-y-1">
-                <div className="h-8 rounded-[10px] bg-[var(--status-2)] text-[var(--status-2-ink)] text-lg font-extrabold flex items-center justify-center">
-                  II
-                </div>
-                <span className="text-xs text-[var(--muted)] block">Waspada</span>
-              </div>
-              <div className="space-y-1">
-                <div className="h-8 rounded-[10px] bg-[var(--status-3)] text-white text-lg font-extrabold flex items-center justify-center">
-                  III
-                </div>
-                <span className="text-xs text-[var(--muted)] block">Siaga</span>
-              </div>
-              <div className="space-y-1">
-                <div className="h-8 rounded-[10px] bg-[var(--status-4)] text-white text-lg font-extrabold flex items-center justify-center">
-                  IV
-                </div>
-                <span className="text-xs text-[var(--muted)] block">Awas</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSubview("daftar")}
-              className="w-full min-h-[40px] rounded-[10px] border border-[var(--line)] hover:border-[var(--line-strong)] flex items-center justify-center text-xs sm:text-sm font-bold text-[var(--accent-hover)] transition-colors"
-            >
-              Lihat semua gunung api ({enrichedVolcanoes.length})
-            </button>
-          </section>
-
-          <ComplianceBanner {...complianceProps} />
-        </div>
-      </div>
+      <ComplianceBanner {...complianceProps} />
     </div>
   );
 }

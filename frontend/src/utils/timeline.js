@@ -1,5 +1,117 @@
 import { formatDecimalId } from "./geo.js";
 
+const COMPASS_EN_TO_ID = {
+  N: "Utara",
+  S: "Selatan",
+  E: "Timur",
+  W: "Barat",
+  NE: "Timur Laut",
+  NW: "Barat Laut",
+  SE: "Tenggara",
+  SW: "Barat Daya",
+  NNE: "Timur Laut",
+  ENE: "Timur Laut",
+  NNW: "Barat Laut",
+  WNW: "Barat Laut",
+  SSE: "Tenggara",
+  ESE: "Tenggara",
+  SSW: "Barat Daya",
+  WSW: "Barat Daya",
+};
+
+const SEA_EN_TO_ID = [
+  [/\bBanda Sea\b/gi, "Laut Banda"],
+  [/\bMolucca Sea\b/gi, "Laut Maluku"],
+  [/\bTimor Sea\b/gi, "Laut Timor"],
+  [/\bCelebes Sea\b/gi, "Laut Sulawesi"],
+  [/\bJava Sea\b/gi, "Laut Jawa"],
+  [/\bFlores Sea\b/gi, "Laut Flores"],
+  [/\bSeram Sea\b/gi, "Laut Seram"],
+  [/\bSavu Sea\b/gi, "Laut Sawu"],
+  [/\bHalmahera Sea\b/gi, "Laut Halmahera"],
+  [/\bArafura Sea\b/gi, "Laut Arafura"],
+  [/\bIndian Ocean\b/gi, "Samudra Hindia"],
+  [/\bMinahassa Peninsula\b/gi, "Semenanjung Minahasa"],
+];
+
+function splitUpperCompound(token) {
+  let out = token;
+  const words = [
+    "KEPULAUAN",
+    "KABUPATEN",
+    "TENGGARA",
+    "SELATAN",
+    "BAGIAN",
+    "TENGAH",
+    "TIMUR",
+    "BARAT",
+    "UTARA",
+    "KOTA",
+  ];
+  for (const w of words) {
+    out = out.replace(new RegExp(w, "g"), ` ${w} `);
+  }
+  return out
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function formatCleanLocation(raw) {
+  let text = String(raw || "").trim().replace(/\s+/g, " ");
+  if (!text) return "Wilayah Indonesia";
+
+  // Remove verbose BMKG prefixes
+  text = text
+    .replace(/^pusat gempa berada di laut\s+/i, "Laut ")
+    .replace(/^pusat gempa berada di darat\s+/i, "Darat ");
+
+  // Translate USGS English direction phrases: "146 km WSW of Ternate, Indonesia"
+  text = text.replace(
+    /(\d+\s*km)\s+(NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW|NE|NW|SE|SW|N|S|E|W)\s+of\s+/gi,
+    (_m, dist, dir) => `${dist} ${COMPASS_EN_TO_ID[dir.toUpperCase()] || dir} `
+  );
+
+  // Strip trailing ", Indonesia"
+  text = text.replace(/,\s*Indonesia$/i, "").trim();
+
+  // Split glued Indonesian compass directions
+  text = text
+    .replace(/BaratDaya/gi, "Barat Daya")
+    .replace(/BaratLaut/gi, "Barat Laut")
+    .replace(/TimurLaut/gi, "Timur Laut");
+
+  // Translate common English sea/region names
+  for (const [pattern, replacement] of SEA_EN_TO_ID) {
+    text = text.replace(pattern, replacement);
+  }
+
+  // Format ALL-CAPS BMKG regency-province tokens e.g. SERAMBAGIANTIMUR-MALUKU
+  text = text.replace(/\b([A-Z]{4,}(?:-[A-Z]{3,})*)\b/g, (match) => {
+    return match
+      .split("-")
+      .map((part) => splitUpperCompound(part))
+      .join(", ");
+  });
+
+  return text.replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ").trim();
+}
+
+function extractCleanFelt(mmi) {
+  const s = String(mmi || "").trim();
+  if (!s) return "";
+  const lower = s.toLowerCase();
+  if (
+    lower.includes("data seismik global usgs") ||
+    lower.includes("tidak dirasakan") ||
+    lower.includes("tidak ada")
+  ) {
+    return "";
+  }
+  return s;
+}
+
 function getJakartaDateKey(ts) {
   if (!Number.isFinite(ts)) return null;
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -137,6 +249,7 @@ export function buildHazardTimeline({
       const timing = resolveEventTiming(v.occurred_at, v.reported_at, idx);
       const distText =
         v.distanceKm != null ? `${formatDecimalId(v.distanceKm, 0)} km` : null;
+      const roman = ["I", "II", "III", "IV"][Math.min(4, Math.max(1, level)) - 1] || "I";
       events.push({
         id: `gunung-${v.id}`,
         hazardType: "gunung_api",
@@ -147,9 +260,12 @@ export function buildHazardTimeline({
         distanceKm: v.distanceKm ?? null,
         prominent: level >= 3,
         title: `Gunung ${v.name}`,
+        displayTitle: `Gunung ${v.name}`,
         compactTitle: `Gunung ${v.name}`,
-        subtitle: [v.region, distText].filter(Boolean).join(", "),
+        subtitle: [v.region, distText, v.status_label].filter(Boolean).join(" · "),
         metaLabel: v.status_label || `Level ${level}`,
+        badgeText: `Lv ${roman}`,
+        badgeTone: level >= 4 ? "danger" : level === 3 ? "warn" : "info",
         level,
         raw: v,
       });
@@ -161,6 +277,8 @@ export function buildHazardTimeline({
       const mag = Number(eq.magnitude || 0);
       const timing = resolveEventTiming(eq.occurred_at, eq.reported_at, idx + 20);
       const magStr = `M ${formatDecimalId(mag, 1)}`;
+      const cleanLoc = formatCleanLocation(eq.location);
+      const felt = extractCleanFelt(eq.mmi);
       const distText =
         scope === "sekitar" && eq.distanceKm != null
           ? `${formatDecimalId(eq.distanceKm, 0)} km dari Anda`
@@ -174,10 +292,20 @@ export function buildHazardTimeline({
         dateKey: timing.dateKey,
         distanceKm: eq.distanceKm ?? null,
         prominent: mag >= 5.0,
-        title: `${magStr}, ${eq.location}`,
-        compactTitle: `${magStr} ${eq.location}`,
-        subtitle: `Kedalaman ${eq.depth_km} km, ${eq.tsunami_status}${distText ? ` (${distText})` : ""}`,
-        metaLabel: eq.mmi || `Kedalaman ${eq.depth_km} km`,
+        title: `${magStr}, ${cleanLoc}`,
+        displayTitle: cleanLoc,
+        compactTitle: `${magStr} ${cleanLoc}`,
+        subtitle: [
+          `Kedalaman ${eq.depth_km} km`,
+          eq.tsunami_status,
+          felt ? `Dirasakan ${felt}` : "",
+          distText,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        metaLabel: felt || `Kedalaman ${eq.depth_km} km`,
+        badgeText: magStr,
+        badgeTone: mag >= 6.0 ? "danger" : mag >= 5.0 ? "warn" : "info",
         level: mag >= 5.0 ? 3 : 2,
         raw: eq,
       });
@@ -202,9 +330,12 @@ export function buildHazardTimeline({
         distanceKm: null,
         prominent: true,
         title: tsunami.status_label || "Peringatan tsunami aktif",
+        displayTitle: tsunami.status_label || "Peringatan tsunami aktif",
         compactTitle: tsunami.status_label || "Peringatan tsunami aktif",
-        subtitle: "Pembaruan resmi status tsunami PVMBG",
+        subtitle: "Pantau informasi resmi BMKG & BPBD pesisir",
         metaLabel: "Peringatan aktif",
+        badgeText: "Tsunami",
+        badgeTone: "danger",
         level: 4,
         raw: tsunami,
       });
@@ -214,9 +345,12 @@ export function buildHazardTimeline({
   if (includeAll || hazardFilter === "gerakan_tanah") {
     landslides.forEach((ls, idx) => {
       const timing = resolveEventTiming(ls.occurred_at, ls.reported_at, idx + 60);
-      const isHigh = String(ls.vulnerability_zone || "")
-        .toLowerCase()
-        .includes("tinggi");
+      const isHigh =
+        String(ls.vulnerability_zone || "").toLowerCase().includes("tinggi") ||
+        String(ls.movement_type || "").toLowerCase().includes("pemicu tinggi");
+      const cleanTitle = String(ls.location || ls.title || "Wilayah rawan longsor")
+        .replace(/^Pantauan Pemicu Hujan\s*[—-]\s*/i, "")
+        .trim();
       events.push({
         id: `longsor-${ls.id}`,
         hazardType: "gerakan_tanah",
@@ -227,9 +361,12 @@ export function buildHazardTimeline({
         distanceKm: ls.distanceKm ?? null,
         prominent: isHigh,
         title: ls.title,
-        compactTitle: `${ls.title}, ${ls.location}`,
-        subtitle: ls.location,
+        displayTitle: cleanTitle,
+        compactTitle: `${cleanTitle}`,
+        subtitle: [ls.impact || ls.vulnerability_zone].filter(Boolean).join(" · "),
         metaLabel: isHigh ? "Kerentanan Tinggi" : "Gerakan tanah",
+        badgeText: "Longsor",
+        badgeTone: isHigh ? "warn" : "info",
         level: isHigh ? 3 : 2,
         raw: ls,
       });

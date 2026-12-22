@@ -25,7 +25,7 @@ import {
   getHazardAlertSummary,
   playAlertTone,
 } from "../earlyWarning.js";
-import { buildHazardTimeline } from "../timeline.js";
+import { buildHazardTimeline, formatCleanLocation } from "../timeline.js";
 
 describe("geo utilities", () => {
   it("computes realistic distance between Sleman and Merapi", () => {
@@ -320,6 +320,37 @@ describe("hazard timeline builder", () => {
     expect(groups[2].items[0].timeLabel).toBe("3 Jul");
     const allTimeLabels = groups.flatMap((g) => g.items.map((i) => i.timeLabel));
     expect(allTimeLabels).not.toContain("--:--");
+  });
+  it("cleans USGS English & BMKG uppercase locations and hides technical noise", () => {
+    expect(formatCleanLocation("146 km WSW of Ternate, Indonesia")).toBe(
+      "146 km Barat Daya Ternate"
+    );
+    expect(formatCleanLocation("Banda Sea")).toBe("Laut Banda");
+    expect(formatCleanLocation("201 km BaratDaya SERAMBAGIANTIMUR-MALUKU")).toBe(
+      "201 km Barat Daya Seram Bagian Timur, Maluku"
+    );
+    expect(formatCleanLocation("Pusat gempa berada di laut 30 km timur Morowali")).toBe(
+      "Laut 30 km timur Morowali"
+    );
+
+    const groups = buildHazardTimeline({
+      earthquakes: [
+        {
+          id: "eq-clean",
+          location: "146 km WSW of Ternate, Indonesia",
+          magnitude: 4.9,
+          depth_km: 35,
+          mmi: "Data seismik global USGS",
+          tsunami_status: "Tidak berpotensi tsunami",
+          occurred_at: "2026-12-20T08:16:00+00:00",
+        },
+      ],
+    });
+    const item = groups[0].items[0];
+    expect(item.badgeText).toBe("M 4,9");
+    expect(item.displayTitle).toBe("146 km Barat Daya Ternate");
+    expect(item.subtitle).not.toContain("Data seismik global USGS");
+    expect(item.subtitle).toContain("Kedalaman 35 km");
   });
 });
 
