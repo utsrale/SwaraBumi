@@ -103,6 +103,7 @@ export default function PetaView({
   initialFilter = "semua",
   userLocation,
   locationStatus,
+  locationError = "",
   onChangeLocation,
   onUseGps,
   lang = "id",
@@ -138,7 +139,9 @@ export default function PetaView({
   const radarLayerRef = useRef(null);
   const lisaLayerRef = useRef(null);
   const userMarkerRef = useRef(null);
+  const accuracyCircleRef = useRef(null);
   const pinMarkerRef = useRef(null);
+  const pendingGpsFlyRef = useRef(false);
 
   const inspectPoint = useCallback(async (lat, lng, flyZoom = null) => {
     if (inspectAbortRef.current) {
@@ -238,6 +241,7 @@ export default function PetaView({
       radarLayerRef.current = null;
       lisaLayerRef.current = null;
       userMarkerRef.current = null;
+      accuracyCircleRef.current = null;
       pinMarkerRef.current = null;
     };
   }, [inspectPoint]);
@@ -363,7 +367,7 @@ export default function PetaView({
     quakeLayerRef.current = group;
   }, [activeMode, geohazards, inspectPoint]);
 
-  // Update user location marker
+  // Update user location marker & accuracy circle
   useEffect(() => {
     const map = mapRef.current;
     if (!map || typeof userLocation?.lat !== "number" || typeof userLocation?.lng !== "number") {
@@ -371,6 +375,7 @@ export default function PetaView({
     }
     if (userMarkerRef.current) {
       userMarkerRef.current.setLatLng([userLocation.lat, userLocation.lng]);
+      userMarkerRef.current.setTooltipContent(`Lokasi Anda: ${userLocation.label}`);
     } else {
       userMarkerRef.current = L.circleMarker([userLocation.lat, userLocation.lng], {
         radius: 7,
@@ -381,6 +386,30 @@ export default function PetaView({
       })
         .bindTooltip(`Lokasi Anda: ${userLocation.label}`, { direction: "top" })
         .addTo(map);
+    }
+
+    if (accuracyCircleRef.current) {
+      accuracyCircleRef.current.remove();
+      accuracyCircleRef.current = null;
+    }
+    if (
+      userLocation.id === "gps" &&
+      typeof userLocation.accuracyM === "number" &&
+      userLocation.accuracyM > 20 &&
+      userLocation.accuracyM <= 3000
+    ) {
+      accuracyCircleRef.current = L.circle([userLocation.lat, userLocation.lng], {
+        radius: userLocation.accuracyM,
+        color: "#0284c7",
+        weight: 1,
+        fillColor: "#38bdf8",
+        fillOpacity: 0.12,
+      }).addTo(map);
+    }
+
+    if (pendingGpsFlyRef.current && userLocation.id === "gps" && map._loaded) {
+      map.flyTo([userLocation.lat, userLocation.lng], 13, { duration: 0.7 });
+      pendingGpsFlyRef.current = false;
     }
   }, [userLocation]);
 
@@ -456,9 +485,10 @@ export default function PetaView({
             compact
             placeholder={t(lang, "map_search_placeholder")}
             locationStatus={locationStatus}
+            locationError={locationError}
             onUseGps={() => {
+              pendingGpsFlyRef.current = true;
               onUseGps?.();
-              handleRecenterUser();
             }}
             onSelectLocation={(loc) => {
               inspectPoint(loc.lat, loc.lng, 11);

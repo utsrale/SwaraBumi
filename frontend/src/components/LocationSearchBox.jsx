@@ -7,6 +7,7 @@ export default function LocationSearchBox({
   onSelectLocation,
   onUseGps,
   locationStatus,
+  locationError = "",
   placeholder = "Cari desa, kecamatan, kota...",
   autoFocus = false,
   alwaysShowList = false,
@@ -106,21 +107,34 @@ export default function LocationSearchBox({
         {onUseGps && (
           <button
             type="button"
+            disabled={locationStatus === "detecting"}
             onClick={() => {
               onUseGps();
-              if (!alwaysShowList) setFocused(false);
             }}
             aria-label="Gunakan lokasi GPS"
             title="Gunakan lokasi GPS"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-bold hover:opacity-90 shrink-0"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-bold hover:opacity-90 disabled:opacity-60 shrink-0"
           >
-            <Crosshair size={13} aria-hidden="true" />
+            <Crosshair
+              size={13}
+              aria-hidden="true"
+              className={locationStatus === "detecting" ? "animate-pulse" : ""}
+            />
             <span className="hidden sm:inline">
-              {locationStatus === "detecting" ? "..." : "GPS"}
+              {locationStatus === "detecting" ? "Mencari..." : "GPS"}
             </span>
           </button>
         )}
       </div>
+
+      {locationError && (
+        <div
+          role="status"
+          className="mt-1.5 rounded-[10px] border border-[var(--status-2)] bg-[var(--gempa-bg)] px-3 py-2 text-[11px] leading-snug text-[var(--gempa-ink)]"
+        >
+          {locationError}
+        </div>
+      )}
 
       {showDropdown && (
         <div

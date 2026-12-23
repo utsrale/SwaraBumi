@@ -74,6 +74,8 @@ export default function App() {
   const [locationRisk, setLocationRisk] = useState(null);
   const [spatialSummary, setSpatialSummary] = useState(null);
   const userPickedVolcanoRef = useRef(false);
+  const gpsWatchIdRef = useRef(null);
+  const gpsTimerRef = useRef(null);
   const [radiusKm, setRadiusKm] = useState(() => loadStorage(RADIUS_KEY, 100));
   const [savedLocations, setSavedLocations] = useState(() =>
     loadStorage(SAVED_LOCATIONS_KEY, [])
@@ -243,130 +245,189 @@ export default function App() {
     setSelectedId(id);
   }, []);
 
-  const handleChangeLocation = useCallback((loc) => {
-    setUserLocation(loc);
-    saveStorage(MANUAL_LOCATION_KEY, loc);
-    setLocationStatus("manual");
-    setLocationError("");
+  const clearGpsWatch = useCallback(() => {
+    if (
+      gpsWatchIdRef.current !== null &&
+      typeof navigator !== "undefined" &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+      gpsWatchIdRef.current = null;
+    }
+    if (gpsTimerRef.current !== null) {
+      clearTimeout(gpsTimerRef.current);
+      gpsTimerRef.current = null;
+    }
   }, []);
 
-  const handleUseGps = useCallback(() => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocationStatus("unsupported");
-      setLocationError(
-        "Browser ini tidak mendukung GPS. Pilih kota pantauan secara manual."
-      );
-      return;
-    }
-    if (typeof window !== "undefined" && window.isSecureContext === false) {
-      setLocationStatus("unsupported");
-      setLocationError(
-        "GPS memerlukan koneksi HTTPS atau localhost. Pilih kota pantauan secara manual."
-      );
-      return;
-    }
-    saveStorage(MANUAL_LOCATION_KEY, null);
-    setLocationStatus("detecting");
-    setLocationError("");
+  useEffect(() => {
+    return () => clearGpsWatch();
+  }, [clearGpsWatch]);
 
-    const onSuccess = (pos) => {
-      userPickedVolcanoRef.current = false;
-      const lat = pos.coords.latitude;
-      const lng = pos.coords.longitude;
-      const accuracyM =
-        typeof pos.coords.accuracy === "number"
-          ? Math.round(pos.coords.accuracy)
-          : null;
-      const isLowAccuracy = accuracyM !== null && accuracyM > 2000;
-      const isIpGuess = accuracyM !== null && accuracyM > 5000;
-      const baseLabel = isIpGuess
-        ? `Perkiraan IP (±${(accuracyM / 1000).toFixed(1)} km)`
-        : isLowAccuracy
-          ? `Perkiraan Jaringan (±${(accuracyM / 1000).toFixed(1)} km)`
-          : "Lokasi GPS Anda";
-      setUserLocation({
-        id: "gps",
-        label: baseLabel,
-        lat,
-        lng,
-        accuracyM,
-      });
-      setLocationStatus("granted");
-      setLocationError(
-        isLowAccuracy
-          ? `Akurasi lokasi perangkat rendah (±${(accuracyM / 1000).toFixed(1)} km, perkiraan IP jaringan/ISP). Pilih kecamatan/kota manual di bilah atas agar akurat.`
-          : ""
-      );
+  const handleChangeLocation = useCallback(
+    (loc) => {
+      clearGpsWatch();
+      setUserLocation(loc);
+      saveStorage(MANUAL_LOCATION_KEY, loc);
+      setLocationStatus("manual");
+      setLocationError("");
+    },
+    [clearGpsWatch]
+  );
 
-      // Reverse-label via PVMBG public my-location endpoint (non-blocking)
-      getLocationAwareness(lat, lng)
-        .then((resp) => {
-          const d = resp?.data?.data || resp?.data;
-          if (!d || typeof d !== "object") return;
-          const kab = formatTitleCaseId(d.kab_kota || d.kabupaten);
-          const prov = formatTitleCaseId(d.provinsi);
-          const placeLabel = [kab, prov].filter(Boolean).join(", ");
-          if (!placeLabel) return;
-          const finalLabel = isIpGuess
-            ? `${placeLabel} (Perkiraan IP)`
-            : placeLabel;
-          setUserLocation((prev) =>
-            prev.id === "gps" &&
-            Math.abs(prev.lat - lat) < 0.001 &&
-            Math.abs(prev.lng - lng) < 0.001
-              ? { ...prev, label: finalLabel }
-              : prev
+  const handleUseGps = useCallback(
+    ({ silent = false } = {}) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        if (!silent) {
+          setLocationStatus("unsupported");
+          setLocationError(
+            "Browser ini tidak mendukung GPS. Pilih kecamatan atau kota secara manual."
           );
-        })
-        .catch(() => {
-          // Keep baseLabel silently if reverse lookup fails
-        });
-    };
-
-    const handleFailure = (err) => {
-      const code = err?.code;
-      let nextStatus = "denied";
-      let message =
-        "Gagal mendeteksi lokasi GPS. Pilih kota pantauan secara manual.";
-      if (code === 1) {
-        nextStatus = "denied";
-        message =
-          "Izin GPS ditolak browser. Aktifkan izin lokasi di bilah alamat browser, atau pilih kota manual.";
-      } else if (code === 2) {
-        nextStatus = "unavailable";
-        message =
-          "Lokasi perangkat tidak tersedia. Pastikan layanan lokasi perangkat (Windows/HP) aktif, atau pilih kota manual.";
-      } else if (code === 3) {
-        nextStatus = "timeout";
-        message =
-          "Deteksi GPS melebihi batas waktu. Coba lagi atau pilih kota manual.";
+        }
+        return;
       }
-      setLocationStatus((prev) => (prev === "manual" ? "manual" : nextStatus));
-      setLocationError(message);
-    };
+      if (typeof window !== "undefined" && window.isSecureContext === false) {
+        if (!silent) {
+          setLocationStatus("unsupported");
+          setLocationError(
+            "GPS memerlukan koneksi HTTPS atau localhost. Pilih kecamatan atau kota secara manual."
+          );
+        }
+        return;
+      }
 
-    // Try high-accuracy GPS/Wi-Fi first so desktop browsers avoid coarse ISP IP gateways
-    navigator.geolocation.getCurrentPosition(
-      onSuccess,
-      (highAccErr) => {
-        if (highAccErr?.code === 1) {
-          handleFailure(highAccErr);
+      clearGpsWatch();
+      setLocationStatus("detecting");
+      setLocationError("");
+
+      let bestPos = null;
+      let settled = false;
+
+      const finalize = (pos, err) => {
+        if (settled) return;
+        settled = true;
+        clearGpsWatch();
+
+        if (pos) {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const accuracyM =
+            typeof pos.coords.accuracy === "number"
+              ? Math.round(pos.coords.accuracy)
+              : null;
+
+          // Reject coarse ISP IP gateway guesses (> 3 km) so user's city is never overwritten
+          if (accuracyM !== null && accuracyM > 3000) {
+            setLocationStatus((prev) =>
+              prev === "manual" ? "manual" : "coarse"
+            );
+            if (!silent) {
+              setLocationError(
+                `Lokasi browser di perangkat ini hanya perkiraan IP jaringan (±${(
+                  accuracyM / 1000
+                ).toFixed(
+                  1
+                )} km, bukan GPS akurat). Ketik kecamatan atau kota Anda di kolom pencarian agar tepat.`
+              );
+            }
+            return;
+          }
+
+          saveStorage(MANUAL_LOCATION_KEY, null);
+          userPickedVolcanoRef.current = false;
+          setUserLocation({
+            id: "gps",
+            label: "Lokasi GPS Anda",
+            lat,
+            lng,
+            accuracyM,
+            gpsTimestamp: Date.now(),
+          });
+          setLocationStatus("granted");
+          setLocationError("");
+
+          // Reverse-label via PVMBG public my-location endpoint (non-blocking)
+          getLocationAwareness(lat, lng)
+            .then((resp) => {
+              const d = resp?.data?.data || resp?.data;
+              if (!d || typeof d !== "object") return;
+              const kab = formatTitleCaseId(d.kab_kota || d.kabupaten);
+              const prov = formatTitleCaseId(d.provinsi);
+              const placeLabel = [kab, prov].filter(Boolean).join(", ");
+              if (!placeLabel) return;
+              setUserLocation((prev) =>
+                prev.id === "gps" &&
+                Math.abs(prev.lat - lat) < 0.001 &&
+                Math.abs(prev.lng - lng) < 0.001
+                  ? { ...prev, label: placeLabel }
+                  : prev
+              );
+            })
+            .catch(() => {
+              // Keep baseLabel silently if reverse lookup fails
+            });
           return;
         }
-        navigator.geolocation.getCurrentPosition(onSuccess, handleFailure, {
-          enableHighAccuracy: false,
-          timeout: 6000,
-          maximumAge: 60000,
-        });
-      },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
-    );
-  }, []);
+
+        if (silent) {
+          setLocationStatus((prev) => (prev === "detecting" ? "manual" : prev));
+          return;
+        }
+
+        const code = err?.code;
+        let nextStatus = "denied";
+        let message =
+          "Gagal mendeteksi lokasi GPS. Pilih kecamatan atau kota secara manual.";
+        if (code === 1) {
+          nextStatus = "denied";
+          message =
+            "Izin GPS ditolak browser. Aktifkan izin lokasi di bilah alamat browser, atau cari kota manual.";
+        } else if (code === 2) {
+          nextStatus = "unavailable";
+          message =
+            "Sinyal lokasi perangkat tidak tersedia. Pastikan layanan lokasi (Windows/HP) aktif, atau cari kota manual.";
+        } else if (code === 3) {
+          nextStatus = "timeout";
+          message =
+            "Deteksi GPS melebihi batas waktu. Coba lagi di tempat terbuka atau cari kota manual.";
+        }
+        setLocationStatus((prev) => (prev === "manual" ? "manual" : nextStatus));
+        setLocationError(message);
+      };
+
+      // Use watchPosition so mobile/Wi-Fi devices refine from coarse lock to accurate fix
+      gpsWatchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
+            bestPos = pos;
+          }
+          if (pos.coords.accuracy <= 100) {
+            finalize(pos, null);
+          }
+        },
+        (err) => {
+          if (err?.code === 1) {
+            finalize(null, err);
+            return;
+          }
+          if (bestPos) {
+            finalize(bestPos, null);
+          }
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+
+      gpsTimerRef.current = setTimeout(() => {
+        finalize(bestPos, bestPos ? null : { code: 3 });
+      }, 6000);
+    },
+    [clearGpsWatch]
+  );
 
   // Automatically request geolocation on initial load only if no manual city is saved
   useEffect(() => {
     if (loadStorage(MANUAL_LOCATION_KEY, null)) return;
-    handleUseGps();
+    handleUseGps({ silent: true });
   }, [handleUseGps]);
 
   // Non-blocking AI risk assessment for Beranda Geo-Intelligence cards
@@ -646,6 +707,7 @@ export default function App() {
       onChangeLocation={handleChangeLocation}
       onUseGps={handleUseGps}
       locationStatus={locationStatus}
+      locationError={locationError}
       earlyWarningBanner={
         !showNotifikasi && visibleBannerAlert ? (
           <EarlyWarningBanner
@@ -764,6 +826,7 @@ export default function App() {
             <SpatialLabView
               userLocation={userLocation}
               locationStatus={locationStatus}
+              locationError={locationError}
               onChangeLocation={handleChangeLocation}
               onUseGps={handleUseGps}
               theme={theme}

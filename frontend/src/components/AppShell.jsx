@@ -50,10 +50,17 @@ export default function AppShell({
   onChangeLocation,
   onUseGps,
   locationStatus,
+  locationError = "",
   children,
 }) {
   const [locPopoverOpen, setLocPopoverOpen] = useState(false);
   const popoverRef = useRef(null);
+
+  useEffect(() => {
+    if (locationStatus === "granted" && locPopoverOpen) {
+      setLocPopoverOpen(false);
+    }
+  }, [locationStatus]);
 
   useEffect(() => {
     if (!locPopoverOpen) return undefined;
@@ -190,9 +197,9 @@ export default function AppShell({
                       compact
                       onUseGps={() => {
                         onUseGps?.();
-                        setLocPopoverOpen(false);
                       }}
                       locationStatus={locationStatus}
+                      locationError={locationError}
                       onSelectLocation={(loc) => {
                         onChangeLocation(loc);
                         setLocPopoverOpen(false);
